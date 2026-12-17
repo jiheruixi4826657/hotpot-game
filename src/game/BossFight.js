@@ -79,6 +79,7 @@ export class BossFight {
     g.player.group.rotation.order = this.group.rotation.order = 'YXZ';
     g.ui.fightBegin(practice);
     g.audio.play('nastyArrive');
+    g.audio.playMusic('boss', true);
     g.ui.cine(true);
   }
 
@@ -86,6 +87,7 @@ export class BossFight {
   cleanup() {
     const g = this.g, p = g.player;
     this.phase = 'off';
+    g.audio.stopMusic();
     this.group.visible = false;
     for (const s of this.stars) { s.on = false; s.m.visible = false; }
     this.wave.visible = this.mark.visible = this.lane.visible = false;
@@ -121,13 +123,13 @@ export class BossFight {
     const a = this.g.audio;
     if (name === 'soup') { a.play('spill'); this.g.player.refill(); this.g.player.potScale = 1; this.g.player.play('spill', true); }
     else if (name === 'roll') {
-      a.play('jump');
+      a.play('roll');
       const ax = this.axis || { x: 0, y: 0 }, l = Math.hypot(ax.x, ax.y);
       // 沒有按方向時往後翻
       const D = Math.max(0.1, this.dist()), [wx, wz] = this._dir(ax);
       const dx = l > 0.2 ? wx / l : (P.x - this.B.x) / D, dz = l > 0.2 ? wz / l : (P.z - this.B.z) / D;
       P.rx = dx; P.rz = dz; P.ryaw = Math.atan2(dx, dz);
-    } else a.play('slip');
+    } else if (name === 'kick') a.play('kick'); // 拳頭在命中當下才出聲
     return true;
   }
 
@@ -142,7 +144,7 @@ export class BossFight {
     this.shake = { soup: 0.9, kick: 0.6, punch: 0.4 }[kind];
     { const D = Math.max(0.1, this.dist()); V.set(B.x + ((this.P.x - B.x) / D) * 0.4, kind === 'kick' ? 0.4 : 1.75, B.z + ((this.P.z - B.z) / D) * 0.4); }
     if (kind === 'soup') { g.audio.play('customerSplash'); g.fx.splash(V, 0.75); B.flinch = 0.35; this.char.tint = 0.7; }
-    else { g.audio.play('step', 7); g.fx.sparkle(V, 14, 2.6); B.flinch = Math.max(B.flinch, 0.16); }
+    else { if (kind === 'punch') g.audio.play('punch'); g.fx.sparkle(V, 14, 2.6); B.flinch = Math.max(B.flinch, 0.16); }
     if (kind === 'punch') { B.punched++; this.bruises.forEach((b, i) => { b.visible = B.punched >= [1, 3, 5, 7, 9][i]; }); }
     if (kind === 'kick' && B.down <= 0 && B.y < 0.3) { // 掃倒：打斷目前招式
       B.act = null; B.lock = false; B.crash = 0; B.dizzy = false; B.stretch = 1; B.down = GAME.boss.player.kick.down; B.t = 0; this.mark.visible = this.lane.visible = false;
@@ -172,7 +174,7 @@ export class BossFight {
 
   ko(won) {
     const g = this.g;
-    this.phase = 'ko'; this.t = 0; this.result = { won, hp: this.P.hp, seconds: this.seconds, last: this.P.last };
+    this.phase = 'ko'; this.t = 0; g.audio.stopMusic(1.8); this.result = { won, hp: this.P.hp, seconds: this.seconds, last: this.P.last };
     this.mark.visible = this.wave.visible = this.lane.visible = false; this.waveT = -1;
     for (const s of this.stars) { s.on = false; s.m.visible = false; }
     g.slow = 0.18; this.shake = 1.4;
@@ -211,7 +213,7 @@ export class BossFight {
     if (t >= 3.2 && this.said < 2) { this.said = 2; g.ui.card('超級奧客', '一星魔王，駕到！'); this.shake = 1.3; g.audio.play('nastyArrive'); this._roarFx(); }
     if (t >= SKIP_TO) { B.z = damp(B.z, 1.6, 6, dt); if (this.said < 3) { this.said = 3; g.ui.card(null); } }
     if (t >= READY_AT && this.said < 4) { this.said = 4; g.ui.cine(false); g.ui.card('預備…', ''); g.audio.play('click'); }
-    if (t >= FIGHT_AT) { this.phase = 'fight'; g.ui.card('開打！', '', 0.8); g.audio.play('levelUp'); }
+    if (t >= FIGHT_AT) { this.phase = 'fight'; g.ui.card('開打！', '', 0.8); g.audio.play('fightStart'); }
   }
   _roarFx() { for (let i = 0; i < 16; i++) { const a = (i / 16) * 6.283; this.g.fx.puff(this.B.x + Math.cos(a) * 0.9, 0.2, this.B.z + Math.sin(a) * 0.9, 0.7, 0.5, 0.4); } }
 
@@ -242,7 +244,7 @@ export class BossFight {
           P.hit = true;
           const d = this.dist(), reach = !B.immune && d < M.range && (B.y < 0.7 || P.act === 'soup');
           if (reach) this.hurtBoss(M.damage + (P.act === 'soup' ? this.mods.soup : P.act === 'punch' ? this.mods.punch : 0), P.act);
-          else { V.set(P.x, 1.9, P.z); g.ui.float(V.clone(), { text: '落空', points: 0, kind: 'bad', plain: true }, 0); }
+          else { if (P.act === 'punch') g.audio.play('slip'); V.set(P.x, 1.9, P.z); g.ui.float(V.clone(), { text: '落空', points: 0, kind: 'bad', plain: true }, 0); }
           if (this.phase !== 'fight') return;
         }
         if (P.t >= M.seconds + 0.1) { P.act = null; P.poured = false; }

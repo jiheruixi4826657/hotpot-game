@@ -29,7 +29,7 @@ export class Shop {
       const b = make('button', `${it.id === cur ? 'sel' : ''}${on ? ' worn' : ''}`);
       const c = make('i'); c.style.background = it.pot || it.look?.band || it.look?.apron || it.look?.shirt || { chefhat: '#ffffff', chili: '#e3261b', crown: '#ffc531', navy: '#22356b', yellow: '#ffc531' }[it.id] || '#ffffff';
       b.append(c, make('b', '', it.name), make('small', '', on ? '使用中' : own ? '已擁有' : it.cost + ' 元'));
-      b.onclick = () => { this.try = it; this.g.dress({ [this.slot]: it.id }); this.g.audio.play('click'); this.render(); };
+      b.onclick = () => { this.try = it; this.g.dress({ [this.slot]: it.id }); this.render(); };
       return b;
     }));
     const it = this.try || S.items.find(x => x.id === p.wear[this.slot]), buy = $('shop-buy');
@@ -51,7 +51,7 @@ export class Titles {
       const b = make('button', `${got ? 'got' : ''}${on ? ' on' : ''}`);
       b.append(make('b', '', got || !t.secret ? t.name : '？？？'), make('span', '', got || !t.secret ? t.hint : '隱藏稱號'), make('small', '', on ? '配戴中' : got ? '點選配戴' : `獎金 ${t.reward} 元`));
       b.disabled = !got;
-      b.onclick = () => { p.title = t.id; p.save(); this.g.audio.play('click'); this.render(); };
+      b.onclick = () => { p.title = t.id; p.save(); this.render(); };
       return b;
     }));
   }

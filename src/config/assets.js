@@ -50,6 +50,11 @@ export const ASSETS = {
     combo:          { path: A + 'audio/bonus/combo.mp3',             enabled: false, volume: 0.7 },
     customerSplash: { path: A + 'audio/customer/customer_splash.mp3', enabled: true,  volume: 0.85 }, // 你提供的「客人被潑到音效」，所有客人共用
     nastyArrive:    { path: A + 'audio/customer/nasty_arrive.mp3',    enabled: true,  volume: 0.8 },  // 你提供的「奧客出現時音效」
+    ui:             { path: A + 'audio/ui/click.mp3',                enabled: true,  volume: 0.55 }, // 你提供的「UI點擊音效」，所有選單按鈕
+    fightStart:     { path: A + 'audio/fight/start.mp3',             enabled: true,  volume: 0.9 },  // 你提供的「超級奧客 開打音效」
+    punch:          { path: A + 'audio/fight/punch.mp3',             enabled: true,  volume: 0.7 },  // 你提供的「拳頭音效」，命中時播放
+    kick:           { path: A + 'audio/fight/kick.mp3',              enabled: true,  volume: 0.75 }, // 你提供的「掃堂腿音效」
+    roll:           { path: A + 'audio/fight/roll.mp3',              enabled: true,  volume: 0.7 },  // 你提供的「翻滾音效」
     customerNice:   { path: A + 'audio/customer/nice_happy.mp3',     enabled: false, volume: 0.8 },
     jump:           { path: A + 'audio/serve/jump.mp3',              enabled: false, volume: 0.5 },
     slip:           { path: A + 'audio/serve/slip.mp3',              enabled: false, volume: 0.7 },
@@ -59,5 +64,10 @@ export const ASSETS = {
     victory:        { path: A + 'audio/victory/victory.mp3',         enabled: false, volume: 0.9 },
     step:           { path: A + 'audio/serve/step.mp3',              enabled: false, volume: 0.25 },
     click:          { path: A + 'audio/serve/click.mp3',             enabled: false, volume: 0.5 },
+  },
+
+  // 背景音樂：循環播放，volume 刻意設小，玩家可在暫停選單再調整
+  music: {
+    boss: { path: A + 'audio/music/boss.mp3', enabled: true, volume: 0.2 }, // 你提供的「超級奧客遊戲音樂」
   },
 };

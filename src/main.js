@@ -17,17 +17,24 @@ async function boot() {
   await game.init(p => { $('load-bar').style.transform = `scaleX(${p})`; });
   $('loading').hidden = true;
 
+  // 所有選單按鈕共用同一個點擊音；走路、出招等操作鍵除外
+  addEventListener('click', e => {
+    const b = e.target.closest?.('button, select, .node');
+    if (!b || b.disabled || b.closest('#moves') || ['btn-serve', 'btn-jump'].includes(b.id)) return;
+    game.audio.unlock(); game.audio.play('ui');
+  }, true);
+
   $('btn-start').onclick = () => game.start();
   $('btn-again').onclick = () => game.start();
   // 天賦樹：從開始畫面或結算畫面進入，返回原本的畫面
   let from = 'menu';
-  const tree = new TalentTree(game.progress, { onBuy: () => game.audio.play('upgrade'), onBack: () => { game.audio.play('click'); ui.wallet(game.progress); ui.show(from); } });
-  const openTree = where => () => { from = where; game.audio.unlock(); game.audio.play('click'); ui.show('talents'); tree.open(); };
+  const tree = new TalentTree(game.progress, { onBuy: () => game.audio.play('upgrade'), onBack: () => { ui.wallet(game.progress); ui.show(from); } });
+  const openTree = where => () => { from = where; ui.show('talents'); tree.open(); };
   $('btn-talents').onclick = openTree('menu');
   $('btn-talents2').onclick = openTree('victory');
   const shop = new Shop(game), titles = new Titles(game);
-  const openPanel = (name, panel) => () => { game.audio.unlock(); game.audio.play('click'); ui.show(name); panel.open(); };
-  const back = () => { game.audio.play('click'); ui.wallet(game.progress); ui.show('menu'); };
+  const openPanel = (name, panel) => () => { ui.show(name); panel.open(); };
+  const back = () => { ui.wallet(game.progress); ui.show('menu'); };
   $('btn-shop').onclick = openPanel('shop', shop);
   $('btn-titles').onclick = openPanel('titles', titles);
   $('shop-back').onclick = () => { shop.close(); back(); };
@@ -38,7 +45,7 @@ async function boot() {
   for (const e of document.querySelectorAll('#moves button')) e.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); game.fightKey(e.dataset.move); });
   addEventListener('keydown', e => { if (e.code === 'Escape') for (const [id, btn] of [['talents', 'tt-back'], ['shop', 'shop-back'], ['titles', 'titles-back']]) if (!$(id).hidden) { $(btn).click(); break; } });
 
-  $('btn-resume').onclick = () => { game.audio.play('click'); game.resume(); };
+  $('btn-resume').onclick = () => { game.resume(); };
   $('btn-pause').onclick = () => game.pause();
   // 手指碰到的瞬間就觸發，比 click 更即時
   for (const id of ['btn-serve', 'prompt']) $(id).addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); game.click(); });
@@ -55,6 +62,7 @@ async function boot() {
   bind('opt-shadow', 'shadow', IS_TOUCH ? GAME.quality.defaultTouch : GAME.quality.default, v => game.setShadow(v));
   bind('opt-sens', 'sens', '1', v => { game.rig.sensitivity = +v; });
   bind('opt-vol', 'vol', '0.7', v => game.audio.setVolume(+v));
+  bind('opt-music', 'music', '1', v => game.audio.setMusic(+v));
   bind('opt-fps', 'fps', 'off', v => { $('fps').hidden = v !== 'on'; });
 }
 

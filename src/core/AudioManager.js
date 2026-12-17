@@ -5,15 +5,24 @@ import { ASSETS } from '../config/assets.js';
  * assets.js 中 enabled 的音效播放你的檔案；其餘以 Web Audio 即時合成，不需任何檔案。
  */
 export class AudioManager {
-  constructor() { this.volume = 0.7; this.files = {}; this.ctx = null; this.log = null; }
+  constructor() { this.volume = 0.7; this.files = {}; this.ctx = null; this.log = null; this.music = {}; this.musicLevel = 1; this.now = null; }
 
-  /** 先把檔案讀進記憶體；實際解碼在第一次點擊後進行 */
+  /** 先把檔案讀進記憶體並解碼，第一次點擊就有聲音 */
   load() {
     for (const [k, a] of Object.entries(ASSETS.audio)) {
       if (!a.enabled) continue;
       const f = this.files[k] = { volume: a.volume ?? 1, buffer: null, data: null };
-      readBytes(a.path).then(d => { f.data = d; if (this.ctx) this._decode(k); })
+      readBytes(a.path).then(d => { f.data = d; this._decode(k); })
         .catch(() => { console.warn(`[音效] 無法載入 ${k}，改用合成音效。`); delete this.files[k]; });
+    }
+    // 背景音樂較長，用 <audio> 串流播放，不整首解碼以節省手機記憶體
+    for (const [k, a] of Object.entries(ASSETS.music)) {
+      if (!a.enabled) continue;
+      const el = new Audio(); el.loop = true; el.preload = 'auto';
+      this.music[k] = { el, base: a.volume ?? 0.2, gain: null, timer: 0 };
+      if (a.path.startsWith('data:')) readBytes(a.path).then(d => { el.src = URL.createObjectURL(new Blob([d], { type: 'audio/mpeg' })); if (this.now === k) this.playMusic(k); });
+      else el.src = a.path;
+      el.addEventListener('error', () => { if (el.src) { console.warn(`[音樂] 無法載入 ${k}`); delete this.music[k]; } });
     }
   }
 
@@ -21,7 +30,8 @@ export class AudioManager {
     const f = this.files[k];
     if (!f?.data) return;
     const d = f.data; f.data = null;
-    this.ctx.decodeAudioData(d, b => { f.buffer = b; }, () => { console.warn(`[音效] 無法解碼 ${k}，改用合成音效。`); delete this.files[k]; });
+    const dec = this.ctx || (this._off ??= new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 44100)); // 尚未點擊前也能解碼
+    dec.decodeAudioData(d, b => { f.buffer = b; }, () => { console.warn(`[音效] 無法解碼 ${k}，改用合成音效。`); delete this.files[k]; });
   }
 
   /** 必須由使用者點擊觸發，瀏覽器才允許播放聲音 */
@@ -37,12 +47,41 @@ export class AudioManager {
         this.noiseBuf = b;
         this.setVolume(this.volume);
         for (const k in this.files) this._decode(k);
+        for (const k in this.music) { // 接到自己的音量節點；iOS 需在點擊當下先播放一次才會放行
+          const m = this.music[k];
+          m.gain = this.ctx.createGain(); m.gain.gain.value = 0;
+          this.ctx.createMediaElementSource(m.el).connect(m.gain).connect(this.ctx.destination);
+          if (m.el.src) m.el.play().then(() => { if (this.now !== k) m.el.pause(); }).catch(() => {});
+        }
       }
       this.ctx.resume();
     } catch { this.ctx = null; }
   }
 
-  setVolume(v) { this.volume = v; if (this.out) this.out.gain.value = v * 0.55; }
+  setVolume(v) { this.volume = v; if (this.out) this.out.gain.value = v * 0.55; this.setMusic(this.musicLevel); }
+
+  /** 音樂淡入；重複呼叫同一首不會重頭播放 */
+  playMusic(k, restart = false) {
+    const m = this.music[k];
+    this.now = k;
+    if (!m?.gain || !m.el.src) return;
+    clearTimeout(m.timer);
+    if (restart) m.el.currentTime = 0;
+    m.el.play().catch(() => {});
+    this._fade(m, this._musicGain(m), 1.2);
+  }
+  stopMusic(sec = 0.9) {
+    const m = this.music[this.now];
+    this.now = null;
+    if (!m?.gain) return;
+    this._fade(m, 0, sec);
+    clearTimeout(m.timer); m.timer = setTimeout(() => m.el.pause(), sec * 1000 + 60);
+  }
+  /** 遊戲暫停時音樂也停住 */
+  holdMusic(on) { const m = this.music[this.now]; if (!m?.gain) return; if (on) m.el.pause(); else m.el.play().catch(() => {}); }
+  setMusic(v) { this.musicLevel = v; const m = this.music[this.now]; if (m?.gain) this._fade(m, this._musicGain(m), 0.1); }
+  _musicGain(m) { return m.base * this.musicLevel * (this.volume / 0.7); }
+  _fade(m, to, sec) { const g = m.gain.gain, t = this.ctx.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(to, t + sec); }
 
   play(name, opt = 0) {
     this.log?.push(name);
@@ -83,6 +122,11 @@ async function readBytes(path) {
 
 const SYNTH = {
   click: (a, t) => a.tone(t, 620, 0.07, { type: 'triangle', gain: 0.25, to: 880 }),
+  ui: (a, t) => SYNTH.click(a, t),
+  fightStart: (a, t) => SYNTH.levelUp(a, t),
+  punch: (a, t) => SYNTH.step(a, t, 7),
+  kick: (a, t) => SYNTH.slip(a, t),
+  roll: (a, t) => SYNTH.jump(a, t),
   step: (a, t, loud) => a.noise(t, loud ? 0.12 : 0.05, { freq: 420, to: loud ? 90 : 180, gain: 0.07 * (loud || 1) }), // 對打的重擊也用這個聲音，只是更大聲
   serve: (a, t) => { a.noise(t, 0.09, { freq: 500, to: 200, gain: 0.4 }); a.tone(t, 523, 0.16, { type: 'triangle' }); a.tone(t + 0.09, 784, 0.26, { type: 'triangle' }); },
   perfect: (a, t) => { SYNTH.serve(a, t); a.tone(t + 0.18, 1047, 0.3, { type: 'triangle' }); a.tone(t + 0.26, 1568, 0.45, { gain: 0.22 }); },

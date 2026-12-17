@@ -176,7 +176,7 @@ export class Game {
   }
 
   start() {
-    this.audio.unlock(); this.audio.play('click');
+    this.audio.unlock();
     this.resetWorld(true);
     this.rig.snap(this.player.pos, 0);
     this.state = 'entry';
@@ -239,7 +239,7 @@ export class Game {
 
   /** 從開始畫面直接練習（沒有獎金） */
   practice() {
-    this.audio.unlock(); this.audio.play('click');
+    this.audio.unlock();
     this.resetWorld();
     this.input.lockFailed = false; this.input.takeLook(0); this.input.lock();
     this.startBoss(true);
@@ -262,6 +262,7 @@ export class Game {
     if (!PAUSABLE.has(this.state)) return;
     this.resumeTo = this.state;
     this.state = 'paused';
+    this.audio.holdMusic(true);
     this.input.keys.clear();
     this.input.releaseTouch();
     this.input.unlock();
@@ -271,6 +272,7 @@ export class Game {
   resume() {
     if (this.state !== 'paused') return;
     this.state = this.resumeTo;
+    this.audio.holdMusic(false);
     if (this.state === 'aim') this.slider.age = 0;
     this.ui.show(this.state === 'fight' ? 'fight' : 'hud');
     this.ui.slider(this.state === 'aim' || this.state === 'hold', this.session);

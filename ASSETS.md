@@ -14,6 +14,12 @@
 | spill | `spill/staff_spill.mp3` | 店員把湯潑出去 | **你的「員工潑火鍋音效」** |
 | customerSplash | `customer/customer_splash.mp3` | 任何客人被潑到 | **你的「客人被潑到音效」** |
 | nastyArrive | `customer/nasty_arrive.mp3` | 奧客入座（開場與遊戲中） | **你的「奧客出現時音效」** |
+| ui | `ui/click.mp3` | 所有選單按鈕 | **你的「UI點擊音效」** |
+| fightStart | `fight/start.mp3` | 對打「開打！」 | **你的「超級奧客 開打音效」** |
+| punch | `fight/punch.mp3` | 正拳命中 | **你的「拳頭音效」** |
+| kick | `fight/kick.mp3` | 掃堂腿 | **你的「掃堂腿音效」** |
+| roll | `fight/roll.mp3` | 翻滾 | **你的「翻滾音效」** |
+| music.boss | `music/boss.mp3` | 超級奧客登場到分出勝負，循環 | **你的「超級奧客遊戲音樂」** |
 | serve | `serve/serve_success.mp3` | Good 上餐 | **你的「成功上餐音效」**，裁自原檔 69.2～70.5 秒 |
 | perfect | `serve/serve_success.mp3` | Perfect 上餐 | 同上，共用同一段 |
 | step | `serve/step.mp3` | 腳步 | 合成音效 |
