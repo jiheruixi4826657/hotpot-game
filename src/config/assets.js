@@ -55,6 +55,7 @@ export const ASSETS = {
     punch:          { path: A + 'audio/fight/punch.mp3',             enabled: true,  volume: 0.7 },  // 你提供的「拳頭音效」，命中時播放
     kick:           { path: A + 'audio/fight/kick.mp3',              enabled: true,  volume: 0.75 }, // 你提供的「掃堂腿音效」
     roll:           { path: A + 'audio/fight/roll.mp3',              enabled: true,  volume: 0.7 },  // 你提供的「翻滾音效」
+    dodge:          { path: A + 'audio/fight/dodge.mp3',             enabled: true,  volume: 0.32, solo: true }, // 你提供的「閃避音效」，成功閃過攻擊時播放；solo：不重疊，再次觸發會重新播放
     customerNice:   { path: A + 'audio/customer/nice_happy.mp3',     enabled: false, volume: 0.8 },
     jump:           { path: A + 'audio/serve/jump.mp3',              enabled: false, volume: 0.5 },
     slip:           { path: A + 'audio/serve/slip.mp3',              enabled: false, volume: 0.7 },

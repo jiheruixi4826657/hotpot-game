@@ -19,6 +19,7 @@
 | punch | `fight/punch.mp3` | 正拳命中 | **你的「拳頭音效」** |
 | kick | `fight/kick.mp3` | 掃堂腿 | **你的「掃堂腿音效」** |
 | roll | `fight/roll.mp3` | 翻滾 | **你的「翻滾音效」** |
+| dodge | `fight/dodge.mp3` | 對打時成功閃過攻擊（翻滾或跳躍） | **你的「閃避音效」** |
 | music.boss | `music/boss.mp3` | 超級奧客登場到分出勝負，循環 | **你的「超級奧客遊戲音樂」** |
 | serve | `serve/serve_success.mp3` | Good 上餐 | **你的「成功上餐音效」**，裁自原檔 69.2～70.5 秒 |
 | perfect | `serve/serve_success.mp3` | Perfect 上餐 | 同上，共用同一段 |

@@ -159,8 +159,8 @@ export class BossFight {
     const g = this.g, P = this.P;
     if (this.phase !== 'fight' || P.down > 0) return;
     V.set(P.x, 1.95, P.z);
-    if (kind && P.y > GAME.boss.moves.rollout.clear) { if (!P.leapt) { P.leapt = true; V.y += P.y; g.ui.float(V.clone(), { text: '跳過了！', points: 0, kind: 'good', plain: true }, 0); g.fx.sparkle(V, 12, 2); } return; }
-    if (kind !== 'ground' && P.act === 'roll' && P.t < 0.4) { if (!P.evaded) { P.evaded = true; g.ui.float(V.clone(), { text: '閃過！', points: 0, kind: 'good', plain: true }, 0); g.fx.sparkle(V, 8, 2); } return; }
+    if (kind && P.y > GAME.boss.moves.rollout.clear) { if (!P.leapt) { P.leapt = true; g.audio.play('dodge'); V.y += P.y; g.ui.float(V.clone(), { text: '跳過了！', points: 0, kind: 'good', plain: true }, 0); g.fx.sparkle(V, 12, 2); } return; }
+    if (kind !== 'ground' && P.act === 'roll' && P.t < 0.4) { if (!P.evaded) { P.evaded = true; g.audio.play('dodge'); g.ui.float(V.clone(), { text: '閃過！', points: 0, kind: 'good', plain: true }, 0); g.fx.sparkle(V, 8, 2); } return; }
     if (P.inv > 0) return;
     dmg = Math.max(1, Math.round(dmg * (1 - this.mods.guard)));
     P.hp = Math.max(0, P.hp - dmg); P.inv = 0.75; P.stun = 0.3; P.act = null; { const D = Math.max(0.1, this.dist()); P.px = (push * (P.x - this.B.x)) / D; P.pz = (push * (P.z - this.B.z)) / D; }

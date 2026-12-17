@@ -11,7 +11,7 @@ export class AudioManager {
   load() {
     for (const [k, a] of Object.entries(ASSETS.audio)) {
       if (!a.enabled) continue;
-      const f = this.files[k] = { volume: a.volume ?? 1, buffer: null, data: null };
+      const f = this.files[k] = { volume: a.volume ?? 1, solo: !!a.solo, src: null, buffer: null, data: null };
       readBytes(a.path).then(d => { f.data = d; this._decode(k); })
         .catch(() => { console.warn(`[音效] 無法載入 ${k}，改用合成音效。`); delete this.files[k]; });
     }
@@ -92,6 +92,7 @@ export class AudioManager {
       const src = this.ctx.createBufferSource(), g = this.ctx.createGain();
       src.buffer = f.buffer; g.gain.value = f.volume * 1.6; // 抵銷 setVolume 的總音量係數
       src.connect(g).connect(this.out); src.start();
+      if (f.solo) { try { f.src?.stop(); } catch { /* 已播完 */ } f.src = src; }
       return;
     }
     if (this.ctx?.state === 'running') SYNTH[name]?.(this, this.ctx.currentTime, opt);
@@ -126,6 +127,7 @@ const SYNTH = {
   fightStart: (a, t) => SYNTH.levelUp(a, t),
   punch: (a, t) => SYNTH.step(a, t, 7),
   kick: (a, t) => SYNTH.slip(a, t),
+  dodge: (a, t) => { a.tone(t, 880, 0.12, { type: 'triangle', gain: 0.2, to: 1320 }); a.tone(t + 0.08, 1320, 0.2, { type: 'triangle', gain: 0.2, to: 1760 }); },
   roll: (a, t) => SYNTH.jump(a, t),
   step: (a, t, loud) => a.noise(t, loud ? 0.12 : 0.05, { freq: 420, to: loud ? 90 : 180, gain: 0.07 * (loud || 1) }), // 對打的重擊也用這個聲音，只是更大聲
   serve: (a, t) => { a.noise(t, 0.09, { freq: 500, to: 200, gain: 0.4 }); a.tone(t, 523, 0.16, { type: 'triangle' }); a.tone(t + 0.09, 784, 0.26, { type: 'triangle' }); },
