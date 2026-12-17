@@ -51,6 +51,11 @@ export const ASSETS = {
     customerSplash: { path: A + 'audio/customer/customer_splash.mp3', enabled: true,  volume: 0.85 }, // 你提供的「客人被潑到音效」，所有客人共用
     nastyArrive:    { path: A + 'audio/customer/nasty_arrive.mp3',    enabled: true,  volume: 0.8 },  // 你提供的「奧客出現時音效」
     customerNice:   { path: A + 'audio/customer/nice_happy.mp3',     enabled: false, volume: 0.8 },
+    jump:           { path: A + 'audio/serve/jump.mp3',              enabled: false, volume: 0.5 },
+    slip:           { path: A + 'audio/serve/slip.mp3',              enabled: false, volume: 0.7 },
+    pay:            { path: A + 'audio/bonus/pay.mp3',               enabled: false, volume: 0.6 },
+    levelUp:        { path: A + 'audio/bonus/level_up.mp3',          enabled: false, volume: 0.7 },
+    upgrade:        { path: A + 'audio/bonus/upgrade.mp3',           enabled: false, volume: 0.8 },
     victory:        { path: A + 'audio/victory/victory.mp3',         enabled: false, volume: 0.9 },
     step:           { path: A + 'audio/serve/step.mp3',              enabled: false, volume: 0.25 },
     click:          { path: A + 'audio/serve/click.mp3',             enabled: false, volume: 0.5 },

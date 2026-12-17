@@ -5,7 +5,7 @@ import { CollisionWorld } from '../core/Collision.js';
 import * as T from './signs.js';
 
 /** 依照實際店面照片的格局：一側卡座、一側長排桌，中間走道，後方櫃台與自助區，前方落地玻璃。 */
-export const ROOM = { minX: -5.6, maxX: 5.6, minZ: -9.6, maxZ: 7.4, height: 3.5 };
+export const ROOM = { minX: -5.6, maxX: 5.6, minZ: -9.6, maxZ: 7.4, height: 3.5, cameraMaxZ: 7.05 };
 export const TABLE_TOP = 0.78;
 const ROWS = [-3.9, -1.3, 1.3, 3.9], PITCH = 2.6;
 const BOOTH_X = 4.72, ROW_X = -4.3;

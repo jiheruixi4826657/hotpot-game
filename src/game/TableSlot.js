@@ -46,6 +46,8 @@ export class TableSlot {
     this.state = 'empty';
     this.timer = 0;
     this.hot = 0;
+    this.rules = { patience: GAME.patience.seconds, weights: GAME.customers.weights, respawn: 1, niceCalm: 0 }; // 由 Game 換成當前難度
+    this.limit = this.rules.patience;
   }
 
   get waiting() { return this.state === 'waiting'; }
@@ -60,8 +62,9 @@ export class TableSlot {
     this.flight = null; this.state = 'empty'; this.timer = 0;
   }
 
-  arrive(type = weightedPick(GAME.customers.weights)) {
+  arrive(type = weightedPick(this.rules.weights)) {
     this.clear();
+    this.limit = this.rules.patience; // 入座時決定耐心，途中升級不影響已坐下的客人
     this.type = type;
     this.warned = false;
     this.leadIndex = Math.random() < 0.5 ? 0 : 1;
@@ -76,17 +79,21 @@ export class TableSlot {
   }
 
   /** 剩餘耐心 0～1；不會變臉的客人為 null */
-  get patience() { return GAME.patience.turns[this.type] ? Math.max(0, 1 - this.waited / GAME.patience.seconds) : null; }
+  get patience() { return GAME.patience.turns[this.type] && !(this.type === 'nice' && this.rules.niceCalm) ? Math.max(0, 1 - this.waited / this.limit) : null; }
 
   /** 等太久：原地換成另一種客人，重新計時 */
   turnInto(type) {
     const n = this.guests.length;
     this.type = type;
+    this.limit = this.rules.patience;
     this.waited = 0; this.warned = false;
     this.lead.sit(type);
     if (n > 1) this.seats[1 - this.leadIndex].sit(type, this.lead.look);
     this.icon.geometry = this.iconGeos[type];
   }
+
+  /** 安撫：恢復幾秒耐心 */
+  soothe(sec) { if (this.waiting && this.patience !== null) { this.waited = Math.max(0, this.waited - sec); this.warned = false; } }
 
   setScale(s) { for (const c of this.seats) c.group.scale.setScalar(s); }
   mood(m) { this.guests.forEach(c => c.setMood(m)); }
@@ -112,8 +119,8 @@ export class TableSlot {
       case 'waiting':
         if (!ticking || this.patience === null) break;
         this.waited += dt; // 店員正在這桌上餐時（busy）不會扣耐心
-        if (!this.warned && GAME.patience.seconds - this.waited < GAME.patience.warnSeconds) { this.warned = true; this.onHurry?.(this); }
-        if (this.waited >= GAME.patience.seconds) this.onTurn?.(this);
+        if (!this.warned && this.limit - this.waited < GAME.patience.warnSeconds) { this.warned = true; this.onHurry?.(this); }
+        if (this.waited >= this.limit) this.onTurn?.(this);
         break;
       case 'eating':
         for (const c of this.guests) if (c.mood === 'happy' && c.t > 1.6) c.setMood('eat');
@@ -122,7 +129,7 @@ export class TableSlot {
       case 'leaving': {
         const k = clamp(this.timer / 0.35, 0.001, 1);
         this.setScale(k); this.pot.group.scale.setScalar(k);
-        if (this.timer <= 0) { this.onLeave?.(this); this.clear(); this.timer = rand(...GAME.customers.respawnSeconds); }
+        if (this.timer <= 0) { this.onLeave?.(this); this.clear(); this.timer = rand(...GAME.customers.respawnSeconds) * this.rules.respawn; }
         break;
       }
     }
@@ -131,7 +138,7 @@ export class TableSlot {
 
     const show = this.state === 'waiting' || this.state === 'busy';
     this.icon.visible = show;
-    const left = show && ticking ? this.patience : null, urgent = left !== null && left * GAME.patience.seconds < GAME.patience.warnSeconds;
+    const left = show && ticking ? this.patience : null, urgent = left !== null && left * this.limit < GAME.patience.warnSeconds;
     for (const c of this.seats) c.urgent = urgent;
     this.ring.group.visible = left !== null;
     if (show) {

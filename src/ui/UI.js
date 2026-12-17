@@ -13,21 +13,30 @@ export class UI {
     this.bubbles = Array.from({ length: 3 }, () => this._el('bubble', $('world')));
     this.fi = 0; this.bi = 0;
     this.promptTable = null;
-    const s = GAME.slider;
-    $('zone-good').style.cssText = `left:${(0.5 - s.goodHalf) * 100}%;width:${s.goodHalf * 200}%`;
-    $('zone-perfect').style.cssText = `left:${(0.5 - s.perfectHalf) * 100}%;width:${s.perfectHalf * 200}%`;
+    this.zones({ good: GAME.slider.goodHalf, perfect: GAME.slider.perfectHalf });
     $('goal').textContent = GAME.targetScore;
   }
   _el(cls, parent) { const e = document.createElement('div'); e.className = cls; e.hidden = true; parent.append(e); return { e, t: 0, life: 0 }; }
 
   show(name) {
-    for (const id of ['menu', 'pause', 'victory']) $(id).hidden = id !== name;
+    for (const id of ['menu', 'pause', 'victory', 'talents']) $(id).hidden = id !== name;
     $('hud').hidden = !(name === 'hud' || name === 'pause');
     $('world').hidden = name !== 'hud';
     if (name !== 'hud') $('slider').hidden = true;
     document.body.classList.toggle('playing', name === 'hud');
-    ({ menu: $('btn-start'), pause: $('btn-resume'), victory: $('btn-again') })[name]?.focus({ preventScroll: true });
+    ({ menu: $('btn-start'), pause: $('btn-resume'), victory: $('btn-again'), talents: $('tt-back') })[name]?.focus({ preventScroll: true });
     if (name === 'hud') document.activeElement?.blur();
+  }
+  /** 紅區寬度會隨難度與天賦改變 */
+  zones(r) {
+    $('zone-good').style.cssText = `left:${(0.5 - r.good) * 100}%;width:${r.good * 200}%`;
+    $('zone-perfect').style.cssText = `left:${(0.5 - r.perfect) * 100}%;width:${r.perfect * 200}%`;
+  }
+  level(n, name) { $('level').textContent = `第 ${n} 階　${name}`; $('level').dataset.n = n; }
+  earned(n) { $('wage').textContent = `工資 ${n} 元`; }
+  wallet(p) {
+    for (const id of ['menu-money', 'v-money']) $(id).textContent = p.money + ' 元';
+    for (const id of ['btn-talents', 'btn-talents2']) $(id).classList.toggle('ready', p.canUpgrade);
   }
   touchMode() { document.body.classList.add('touch'); }
   stick(s) {
@@ -75,7 +84,8 @@ export class UI {
     if (table && e.dataset.type !== table.type) { e.dataset.type = table.type; $('prompt-type').textContent = TYPE[table.type]; }
   }
 
-  slider(on, session) {
+  slider(on, session, punish) {
+    if (punish !== undefined) this._punish = punish;
     const e = $('slider');
     e.hidden = !on;
     document.body.classList.toggle('aiming', on);
@@ -85,17 +95,17 @@ export class UI {
     e.dataset.result = '';
     e.dataset.type = t;
     $('slider-who').textContent = TYPE[t];
-    $('slider-pts').textContent = `上餐 ${signed(S.serve + S.tip)}　翻倒 ${signed(S.spill)}`;
+    $('slider-pts').textContent = `上餐 ${signed(S.serve + S.tip)}　翻倒 ${signed(S.spill + (t === 'nasty' ? this._punish || 0 : 0))}`;
     $('slider-msg').textContent = document.body.classList.contains('touch') ? '方塊進紅區時，點一下畫面！' : '方塊進紅區時，按左鍵！';
   }
   sliderPos(p) { $('block').style.left = p * 100 + '%'; }
-  judge(r) { $('slider').dataset.result = r; $('slider-msg').textContent = { perfect: 'Perfect！完美命中', good: 'Good！穩穩上桌', miss: 'Miss！手滑了' }[r]; }
+  judge(r, note) { $('slider').dataset.result = r; $('slider-msg').textContent = { perfect: 'Perfect！完美命中', good: 'Good！穩穩上桌', miss: 'Miss！手滑了' }[r]; if (note) $('slider-msg').textContent = note; }
 
   float(pos, r, i) {
     const f = this.floats[this.fi++ % this.floats.length];
     f.pos = pos; f.dy = i * 52; f.t = -i * 0.35; f.life = 1.7;
     f.e.className = 'float ' + r.kind;
-    f.e.innerHTML = `<span></span><b>${signed(r.points)}</b>`;
+    f.e.innerHTML = `<span></span><b>${signed(r.points)}${r.unit || ''}</b>`;
     f.e.firstChild.textContent = r.text;
   }
 
@@ -141,11 +151,12 @@ export class UI {
 
   fps(v) { $('fps').textContent = Math.round(v) + ' FPS'; }
 
-  victory(st) {
+  victory(st, grade) {
     const t = st.title;
     $('v-title').textContent = t.name; $('v-note').textContent = t.note;
     const m = Math.floor(st.seconds / 60), s = Math.floor(st.seconds % 60);
-    const rows = [['成功上餐', st.serves + ' 次'], ['Perfect', st.perfect + ' 次'], ['最高連擊', st.maxCombo], ['好客人小費', st.tips + ' 次'], ['翻倒火鍋', st.spills + ' 次'], ['其中奧客受到制裁', st.nastySpills + ' 次'], ['等太久變奧客', st.turned + ' 桌'], ['下班時間', `${m} 分 ${String(s).padStart(2, '0')} 秒`]];
+    const rows = [['成功上餐', st.serves + ' 次'], ['Perfect', st.perfect + ' 次'], ['最高連擊', st.maxCombo], ['好客人小費', st.tips + ' 次'], ['翻倒火鍋', `${st.spills} 次（制裁奧客 ${st.nastySpills}）`], ['等太久變奧客', st.turned + ' 桌'], ['下班時間', `${m} 分 ${String(s).padStart(2, '0')} 秒`], ['本局工資', st.wage + ' 元'], [`評比 ${grade.name} 獎金`, grade.bonus + ' 元']];
+    $('v-grade').textContent = grade.name; $('v-grade').dataset.g = grade.name;
     $('v-rows').replaceChildren(...rows.map(([a, b]) => { const r = document.createElement('div'), k = document.createElement('dt'), d = document.createElement('dd'); k.textContent = a; d.textContent = b; r.append(k, d); return r; }));
     $('v-score').textContent = st.score;
     this.show('victory');

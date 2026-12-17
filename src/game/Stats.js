@@ -4,16 +4,16 @@ import { GAME } from '../config/game.js';
 export class Stats {
   constructor() { this.reset(); }
   reset() {
-    Object.assign(this, { score: 0, serves: 0, perfect: 0, spills: 0, nastySpills: 0, turned: 0, tips: 0, combo: 0, maxCombo: 0, seconds: 0 });
+    Object.assign(this, { score: 0, serves: 0, perfect: 0, spills: 0, nastySpills: 0, turned: 0, tips: 0, combo: 0, maxCombo: 0, seconds: 0, wage: 0, level: 0 });
   }
 
   /** 結算一次上餐，回傳各筆分數（含文字），分數不會低於 0。 */
-  settle(type, result) {
+  settle(type, result, punish = 0) {
     const S = GAME.scoring[type], out = [];
     if (result === 'miss') {
       this.spills++; this.combo = 0;
       if (type === 'nasty') this.nastySpills++;
-      out.push({ text: type === 'nasty' ? '奧客受到制裁！' : '火鍋翻倒！', points: S.spill, kind: S.spill > 0 ? 'punish' : 'bad' });
+      out.push({ text: type === 'nasty' ? '奧客受到制裁！' : '火鍋翻倒！', points: S.spill + (type === 'nasty' ? punish : 0), kind: S.spill > 0 ? 'punish' : 'bad' });
     } else {
       this.serves++; this.combo++;
       this.maxCombo = Math.max(this.maxCombo, this.combo);

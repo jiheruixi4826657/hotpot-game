@@ -18,6 +18,7 @@ export class Input {
     this.onClick = null;       // 滑鼠左鍵
     this.onLockLost = null;    // 玩家按 Esc 或切換視窗
     this.onEscape = null;
+    this.onJump = null;
     this.touch = false;        // 使用者是否以手指操作
     this.onTouchMode = null;
     this.tapNow = null;        // 回傳 true 時，手指一碰到畫面就算點擊（滑軌判定用）
@@ -30,6 +31,7 @@ export class Input {
 
     on(window, 'keydown', e => {
       if (e.code === 'Escape' && !e.repeat) this.onEscape?.();
+      if (e.code === 'Space' && !e.repeat && !/INPUT|BUTTON|SELECT/.test(e.target.tagName)) this.onJump?.();
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       this.keys.add(e.code);
       if (/^(Key[WASD]|Arrow|Space)/.test(e.code) && !/INPUT|BUTTON|SELECT/.test(e.target.tagName)) e.preventDefault();

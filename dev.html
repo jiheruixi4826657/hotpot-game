@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>火鍋店員工紓壓大作戰</title>
-<meta name="claude:search" content="純 3D 火鍋餐廳紓壓小遊戲。玩家扮演店員，用 WASD 在餐廳裡端著鴛鴦鍋走動，靠近客人桌按左鍵，用滑軌反應判定上餐，或整鍋潑到客人身上。電腦和手機都能玩，手機用虛擬搖桿與點擊操作。卡通 3D 風格，目標 200 分。3D hotpot waiter browser game, third-person, Three.js.">
+<meta name="claude:search" content="純 3D 火鍋餐廳紓壓小遊戲。玩家扮演店員，用 WASD 在餐廳裡端著鴛鴦鍋走動，靠近客人桌按左鍵，用滑軌反應判定上餐，或整鍋潑到客人身上。送餐賺錢升級天賦樹，難度隨分數提高。電腦和手機都能玩，手機用虛擬搖桿與點擊操作。卡通 3D 風格，目標 200 分。3D hotpot waiter browser game, third-person, Three.js.">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}</script>
@@ -22,6 +22,7 @@
       <div class="score"><b id="score">0</b><span>／<span id="goal">200</span> 分</span></div>
       <div id="meter" class="meter" role="progressbar" aria-label="分數進度" aria-valuemin="0" aria-valuemax="200" aria-valuenow="0"><i id="bar"></i></div>
     </div>
+    <div class="chips"><span id="level"></span><span id="wage"></span></div>
     <div id="combo" hidden><b id="combo-n">0</b><span>COMBO</span></div>
   </header>
   <div id="toast" role="status" hidden></div>
@@ -29,6 +30,7 @@
   <footer class="pc">
     <span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>移動</span>
     <span class="keys"><kbd>Shift</kbd>奔跑</span>
+    <span class="keys"><kbd>空白鍵</kbd>跳躍</span>
     <span class="keys"><kbd class="mouse look"></kbd>轉視角</span>
     <span class="keys"><kbd class="mouse"></kbd>左鍵上餐</span>
     <span class="keys"><kbd>Esc</kbd>暫停</span>
@@ -37,6 +39,7 @@
   <div class="mob pad">
     <div id="stick"><i id="knob"></i></div>
     <button id="btn-serve" disabled>上餐</button>
+    <button id="btn-jump">跳</button>
     <button id="btn-pause" aria-label="暫停"><i></i><i></i></button>
   </div>
 </section>
@@ -56,12 +59,15 @@
       <li data-type="nice"><b>好客人</b><span>上餐 +12</span><span>翻倒 −1</span></li>
       <li data-type="nasty"><b>奧客</b><span>上餐 +2</span><span class="hot">翻倒 +10</span></li>
     </ul>
-    <p class="rule">每桌最多等 30 秒：一般客人會變奧客並扣 10 分，好客人會變一般客人。</p>
-    <p class="pc">端鍋走到客人桌邊按左鍵，滑軌上的方塊進紅區時再按一次。集滿 200 分就下班。</p>
-    <p class="mob">左邊拖曳走路，推到底是奔跑；右邊滑動轉視角。走到客人桌邊按「上餐」，方塊進紅區時再點一下。集滿 200 分就下班。</p>
-    <p class="keys pc"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>移動 <kbd>Shift</kbd>奔跑 <kbd class="mouse look"></kbd>轉視角 <kbd class="mouse"></kbd>上餐</p>
+    <p class="rule">每桌最多等 30 秒：一般客人會變奧客並扣 10 分，好客人會變一般客人。分數越高，難度越高。</p>
+    <p class="pc">端鍋走到客人桌邊按左鍵，滑軌上的方塊進紅區時再按一次。送完一桌賺 1～2 元，下班依評比再領獎金。</p>
+    <p class="mob">左邊拖曳走路，推到底是奔跑；右邊滑動轉視角。走到客人桌邊按「上餐」，方塊進紅區時再點一下。送完一桌賺 1～2 元，下班再領評比獎金。</p>
+    <p class="keys pc"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>移動 <kbd>Shift</kbd>奔跑 <kbd>空白</kbd>跳 <kbd class="mouse look"></kbd>轉視角 <kbd class="mouse"></kbd>上餐</p>
   </div>
-  <button id="btn-start" class="go">開始上班</button>
+  <div class="actions">
+    <button id="btn-start" class="go">開始上班</button>
+    <button id="btn-talents" class="alt">天賦樹<small id="menu-money">0 元</small></button>
+  </div>
 </main>
 
 <section id="pause" class="center" hidden>
@@ -79,12 +85,30 @@
 <section id="victory" class="side" hidden>
   <div class="slip receipt">
     <h2>下班結帳單</h2>
-    <p class="total"><b id="v-score"></b>分</p>
+    <p class="total"><b id="v-score"></b>分<em id="v-grade"></em></p>
     <dl id="v-rows"></dl>
     <div class="stamp"><b id="v-title"></b></div>
     <p id="v-note"></p>
   </div>
-  <button id="btn-again" class="go">重新開始</button>
+  <div class="actions">
+    <button id="btn-again" class="go">重新開始</button>
+    <button id="btn-talents2" class="alt">天賦樹<small id="v-money">0 元</small></button>
+  </div>
+</section>
+
+<section id="talents" hidden>
+  <svg id="tt-svg" viewBox="-480 -480 960 960" aria-label="天賦樹"></svg>
+  <div class="tt-panel">
+    <div class="tt-head"><h2>天賦樹</h2><p><b id="tt-money">0</b> 元</p></div>
+    <div id="tt-legend"></div>
+    <div class="tt-card">
+      <i id="tt-branch"></i>
+      <h3 id="tt-name"></h3>
+      <p id="tt-text" aria-live="polite"></p>
+      <button id="tt-buy" class="go"></button>
+    </div>
+    <div class="tt-foot"><button id="tt-back" class="alt">返回</button><button id="tt-reset" class="plain"></button></div>
+  </div>
 </section>
 
 <div id="loading"><p id="load-text">湯底加熱中…</p><div class="meter"><i id="load-bar"></i></div></div>

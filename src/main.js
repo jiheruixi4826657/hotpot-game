@@ -1,13 +1,11 @@
 import { Game } from './game/Game.js';
 import { UI } from './ui/UI.js';
+import { TalentTree } from './ui/TalentTree.js';
+import { store } from './core/storage.js';
 import { IS_TOUCH } from './core/Input.js';
 import { GAME } from './config/game.js';
 
 const $ = id => document.getElementById(id);
-const store = { // 無痕模式等環境可能禁止存取，失敗時使用預設值
-  get(k, d) { try { return localStorage.getItem('hotpot.' + k) ?? d; } catch { return d; } },
-  set(k, v) { try { localStorage.setItem('hotpot.' + k, v); } catch { /* 略過 */ } },
-};
 
 async function boot() {
   const ui = new UI();
@@ -20,10 +18,19 @@ async function boot() {
 
   $('btn-start').onclick = () => game.start();
   $('btn-again').onclick = () => game.start();
+  // 天賦樹：從開始畫面或結算畫面進入，返回原本的畫面
+  let from = 'menu';
+  const tree = new TalentTree(game.progress, { onBuy: () => game.audio.play('upgrade'), onBack: () => { game.audio.play('click'); ui.wallet(game.progress); ui.show(from); } });
+  const openTree = where => () => { from = where; game.audio.unlock(); game.audio.play('click'); ui.show('talents'); tree.open(); };
+  $('btn-talents').onclick = openTree('menu');
+  $('btn-talents2').onclick = openTree('victory');
+  addEventListener('keydown', e => { if (e.code === 'Escape' && !$('talents').hidden) $('tt-back').click(); });
+
   $('btn-resume').onclick = () => { game.audio.play('click'); game.resume(); };
   $('btn-pause').onclick = () => game.pause();
   // 手指碰到的瞬間就觸發，比 click 更即時
   for (const id of ['btn-serve', 'prompt']) $(id).addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); game.click(); });
+  $('btn-jump').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); game.jump(); });
   $('btn-quit').onclick = () => game.quitToMenu();
 
   const bind = (id, key, def, apply) => {

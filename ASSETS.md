@@ -21,6 +21,11 @@
 | tip | `bonus/tip.mp3` | 好客人給小費 | 合成音效 |
 | combo | `bonus/combo.mp3` | 連擊 3／5／10 | 合成音效 |
 | customerNice | `customer/nice_happy.mp3` | 好客人開心 | 合成音效 |
+| jump | `serve/jump.mp3` | 跳躍 | 合成音效 |
+| slip | `serve/slip.mp3` | 踩到水漬 | 合成音效 |
+| pay | `bonus/pay.mp3` | 領到工資 | 合成音效 |
+| levelUp | `bonus/level_up.mp3` | 難度升階 | 合成音效 |
+| upgrade | `bonus/upgrade.mp3` | 升級天賦 | 合成音效 |
 | victory | `victory/victory.mp3` | 達到 200 分 | 合成音效 |
 
 ## 3D 模型（`assets/models/`，GLB／GLTF）

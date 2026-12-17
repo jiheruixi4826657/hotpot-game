@@ -60,7 +60,7 @@ export class CollisionWorld {
       else if (d < -1e-6) t = Math.min(t, (lo + margin - o) / d);
     };
     plane(origin.x, dir.x, b.minX, b.maxX);
-    plane(origin.z, dir.z, b.minZ, b.maxZ);
+    plane(origin.z, dir.z, b.minZ, b.cameraMaxZ ?? b.maxZ); // 門口上方有冷氣機，鏡頭不可進入
     plane(origin.y, dir.y, 0, b.height);
     for (const o of this.boxes) {
       if (!o.blocksCamera) continue;

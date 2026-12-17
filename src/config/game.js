@@ -22,6 +22,22 @@ export const GAME = {
     },
   },
 
+  /**
+   * 難度階段：本局分數到達 at 就升級，之後不會降回來。
+   * sweep 滑軌時間倍率（越小越快）、zone 紅區寬度倍率、patienceLoss 耐心減少秒數、
+   * respawn 來客間隔倍率、hazards 地上水漬數量
+   */
+  levels: [
+    { at: 0, name: '開店暖身', sweep: 1, zone: 1, patienceLoss: 0, respawn: 1, hazards: 0 },
+    { at: 40, name: '午餐人潮', sweep: 0.93, zone: 0.95, patienceLoss: 2, respawn: 0.9, hazards: 1 },
+    { at: 80, name: '下午不停歇', sweep: 0.86, zone: 0.9, patienceLoss: 4, respawn: 0.8, hazards: 2 },
+    { at: 120, name: '晚餐尖峰', sweep: 0.79, zone: 0.84, patienceLoss: 7, respawn: 0.7, hazards: 3 },
+    { at: 160, name: '打烊前地獄', sweep: 0.72, zone: 0.78, patienceLoss: 10, respawn: 0.6, hazards: 5 },
+  ],
+
+  /** 走道水漬：踩到打滑，跳過去沒事 */
+  hazards: { max: 5, radius: 0.55, x: [-2.2, 2.6], z: [-5.4, 5.4], life: [12, 20], slipSeconds: 1.1, slipSpeed: 0.35 },
+
   customers: {
     openingTables: 3,        // 開場先坐幾桌，其餘陸續入座
     openingGap: 3.5,         // 開場後每隔幾秒來一桌
@@ -38,6 +54,7 @@ export const GAME = {
     accel: 14,       // 速度趨近係數（越大越跟手）
     turn: 13,        // 轉身平滑係數
     radius: 0.34,
+    jump: { speed: 5, gravity: 14, maxHeight: 1.55 }, // 起跳速度、重力、最高離地（避免撞到天花板）
     start: [0, 3.4],
     startYaw: Math.PI,
   },

@@ -92,6 +92,11 @@ const SYNTH = {
     a.tone(t, 150, 0.3, { gain: 0.5, to: 45 });
   },
   nastyArrive: (a, t) => { a.tone(t, 180, 0.5, { type: 'sawtooth', gain: 0.16, to: 110 }); a.tone(t + 0.18, 170, 0.6, { type: 'sawtooth', gain: 0.16, to: 90 }); },
+  jump: (a, t) => a.tone(t, 260, 0.2, { type: 'triangle', gain: 0.22, to: 620 }),
+  slip: (a, t) => { a.tone(t, 900, 0.35, { type: 'triangle', gain: 0.2, to: 260 }); a.noise(t, 0.2, { freq: 1800, to: 700, gain: 0.16 }); },
+  pay: (a, t) => { a.tone(t, 1560, 0.09, { type: 'square', gain: 0.05 }); a.tone(t + 0.07, 2080, 0.2, { type: 'square', gain: 0.05 }); },
+  levelUp: (a, t) => { [440, 554, 659, 880].forEach((f, i) => a.tone(t + i * 0.09, f, 0.24, { type: 'sawtooth', gain: 0.1 })); },
+  upgrade: (a, t) => { [659, 880, 1175, 1568].forEach((f, i) => a.tone(t + i * 0.06, f, 0.35, { type: 'triangle', gain: 0.2 })); },
   tip: (a, t) => { for (let i = 0; i < 5; i++) { const k = t + i * 0.07; a.tone(k, 1320 + i * 160, 0.16, { type: 'square', gain: 0.06 }); a.tone(k, 2640 + i * 320, 0.2, { gain: 0.12 }); } },
   combo: (a, t, tier) => { [523, 659, 784, 1047, 1319].slice(0, 2 + tier).forEach((f, i) => a.tone(t + i * 0.07, f, 0.22, { type: 'sawtooth', gain: 0.09 })); },
   customerSplash: (a, t) => { for (let i = 0; i < 5; i++) a.tone(t + i * 0.13, 300 + (i % 2) * 190, 0.15, { type: 'sawtooth', gain: 0.17, to: 620 - (i % 2) * 300 }); },
