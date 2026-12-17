@@ -32,6 +32,37 @@ export const SKINS = {
   ] },
 };
 
+/** 店面裝潢：使用中的項目提供 fx 加成（欄位同天賦） */
+export const DECOR = {
+  floor: { name: '地板', items: [
+    { id: 'darkwood', name: '深色木地板', cost: 0, dot: '#7a5e4e' },
+    { id: 'checker', name: '復古格子磚', cost: 80, dot: '#e9b8a0', text: '移動速度 +3%', fx: { move: 0.03 } },
+    { id: 'marble', name: '金紋大理石', cost: 160, dot: '#f1ece2', text: '移動速度 +6%', fx: { move: 0.06 } },
+  ] },
+  wall: { name: '牆面', items: [
+    { id: 'sage', name: '鼠尾草綠', cost: 0, dot: '#bccba6' },
+    { id: 'brick', name: '暖陽磚紅', cost: 80, dot: '#e59a78', text: '好客人機率 +2%', fx: { nice: 0.02 } },
+    { id: 'night', name: '星空藍牆', cost: 160, dot: '#3f5591', text: '好客人機率 +4%', fx: { nice: 0.04 } },
+  ] },
+  light: { name: '燈飾', items: [
+    { id: 'down', name: '簡約嵌燈', cost: 0, dot: '#fff6d8' },
+    { id: 'lantern', name: '喜氣紅燈籠', cost: 90, dot: '#ff4a33', text: '客人耐心 +1 秒', fx: { patience: 1 } },
+    { id: 'crystal', name: '水晶吊燈', cost: 180, dot: '#bfe6ff', text: '客人耐心 +3 秒', fx: { patience: 3 } },
+  ] },
+  seat: { name: '座椅', items: [
+    { id: 'beige', name: '米色高背椅', cost: 0, dot: '#e0d0ae' },
+    { id: 'velvet', name: '藏青絨布椅', cost: 90, dot: '#2f4a8c', text: '評比獎金 +10%', fx: { bonus: 0.1 } },
+    { id: 'royal', name: '貴妃紅椅', cost: 180, dot: '#b3202c', text: '評比獎金 +20%', fx: { bonus: 0.2 } },
+  ] },
+};
+
+/** 同事幫手：雇用一次永久有效，可隨時請他休息。every 是工作間隔秒數 */
+export const HELPERS = [
+  { id: 'runner', name: '工讀生阿弟', cost: 130, dot: '#59b2ea', every: 18, text: '每 18 秒幫忙送一桌一般客人（+1 分，沒有工資）' },
+  { id: 'cleaner', name: '清潔阿姨', cost: 90, dot: '#63c08a', every: 9, text: '每 9 秒擦掉一灘水漬' },
+  { id: 'host', name: '公關小美', cost: 150, dot: '#ff8fb1', every: 13, text: '每 13 秒安撫最不耐煩的客人，恢復 10 秒耐心' },
+];
+
 /**
  * 稱號：達成條件後永久收藏，並領一次獎金。secret 在解鎖前不顯示條件。
  * c = { s: 本局統計, p: 存檔, done: 是否下班結算, grade: 等第, boss: { won, hp, seconds, last } 或 null }
@@ -53,6 +84,10 @@ export const TITLES = [
   { id: 'gas', name: '瓦斯行小弟', hint: '及時換好瓦斯', reward: 5, when: c => c.s.gasFixed >= 1 },
   { id: 'tree', name: '天賦覺醒', hint: '習得 10 個天賦', reward: 10, when: c => c.p.owned.size >= 10 },
   { id: 'fashion', name: '時尚店員', hint: '購買 5 件造型', reward: 10, when: c => c.p.skins.size >= 5 },
+  { id: 'hell', name: '地獄倖存者', hint: '在地獄難度打敗超級奧客', reward: 30, when: c => c.boss?.won && c.p.mode === 'hell' },
+  { id: 'ult', name: '全店火鍋齊發', hint: '用大絕招給超級奧客最後一擊', reward: 15, when: c => c.boss?.won && c.boss.last === 'ult' },
+  { id: 'chain', name: '連打王', hint: '對打連擊 10 次', reward: 15, when: c => c.boss?.combo >= 10 },
+  { id: 'friend', name: '老朋友', hint: '與任一位熟客好感滿級', reward: 20, when: c => Object.values(c.p.bond).some(n => n >= 15) },
   { id: 'nohit', name: '毫髮無傷', secret: true, hint: '滿血打敗超級奧客', reward: 30, when: c => c.boss?.won && c.boss.hp >= 100 },
   { id: 'lastpunch', name: '鼻青臉腫', secret: true, hint: '用正拳給超級奧客最後一擊', reward: 10, when: c => c.boss?.won && c.boss.last === 'punch' },
   { id: 'hopper', name: '跳跳店員', secret: true, hint: '一局跳 50 次', reward: 5, when: c => c.s.jumps >= 50 },

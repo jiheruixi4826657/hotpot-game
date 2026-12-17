@@ -36,6 +36,9 @@ export class Hazards {
     }
   }
 
+  /** 清潔阿姨擦掉一灘 */
+  wipe(h) { h.t = Math.max(h.t, h.life - 0.4); }
+
   /** 回傳 true 代表玩家這一刻踩到水漬 */
   update(dt, player, ticking) {
     let hit = false, on = 0;

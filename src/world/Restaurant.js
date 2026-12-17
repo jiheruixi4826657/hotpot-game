@@ -22,7 +22,7 @@ export function buildRestaurant(scene, assets) {
   const R = ROOM, W = R.maxX - R.minX, D = R.maxZ - R.minZ, H = R.height, cz = (R.minZ + R.maxZ) / 2;
   const col = new CollisionWorld(R);
   const matte = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.66 });
-  const S = new Batch(), N = new Batch(), G = new Batch(), Z = new Batch(); // 投影／不投影／發光／玻璃
+  const S = new Batch(), N = new Batch(), G = new Batch(), Z = new Batch(), U = new Batch(); // 投影／不投影／發光／玻璃
   const woodList = [], propList = [], basics = [];
 
   const plane = (w, h, map, pos, ry = 0, { basic = false, transparent = false } = {}) => {
@@ -56,9 +56,8 @@ export function buildRestaurant(scene, assets) {
   // ── 牆面與腰板 ──
   const WAINS = 1.16, uh = H - WAINS, uy = WAINS + uh / 2;
   const wt = assets.textures.wall;
-  plane(D, uh, wt || T.wallTexture(D, 9), [R.minX, uy, cz], Math.PI / 2);
-  plane(D, uh, wt || T.wallTexture(D, 9), [R.maxX, uy, cz], -Math.PI / 2);
-  plane(W, uh, wt || T.wallTexture(W, 6), [0, uy, R.minZ], 0);
+  const sideMap = wt || T.wallTexture(D, 9), backMap = wt || T.wallTexture(W, 6);
+  const walls = [plane(D, uh, sideMap, [R.minX, uy, cz], Math.PI / 2), plane(D, uh, sideMap, [R.maxX, uy, cz], -Math.PI / 2), plane(W, uh, backMap, [0, uy, R.minZ], 0)];
   wood(D, WAINS, [R.maxX - 0.01, WAINS / 2, cz], [0, -Math.PI / 2, 0]);
   wood(D, WAINS, [R.minX + 0.01, WAINS / 2, cz], [0, Math.PI / 2, 0]);
   wood(W, WAINS, [0, WAINS / 2, R.minZ + 0.01]);
@@ -150,7 +149,7 @@ export function buildRestaurant(scene, assets) {
     } else for (const s of [1, -1]) {
       const chair = assets.instance('chair');
       if (chair) { chair.root.position.set(t.x + 0.72, 0, t.z + s * 0.44); chair.root.rotation.y -= Math.PI / 2; scene.add(chair.root); continue; }
-      S.add(box(0.46, 0.1, 0.46, 0.04), C.chair, [0.7, 0.44, s * 0.44]).add(box(0.09, 0.6, 0.45, 0.04), C.chair, [0.94, 0.72, s * 0.44], [0, 0, -0.09]);
+      U.origin = S.origin; U.add(box(0.46, 0.1, 0.46, 0.04), '#ffffff', [0.7, 0.44, s * 0.44]).add(box(0.09, 0.6, 0.45, 0.04), '#ffffff', [0.94, 0.72, s * 0.44], [0, 0, -0.09]);
       for (const a of [1, -1]) for (const b of [1, -1]) S.add(box(0.032, 0.4, 0.032, 0), C.black, [0.72 + a * 0.19, 0.2, s * 0.44 + b * 0.18]);
     }
     S.origin = [0, 0, 0];
@@ -238,6 +237,23 @@ export function buildRestaurant(scene, assets) {
   glass.renderOrder = 3;
   const roof = [RG.mesh(lamps.material, { cast: false, receive: false }), RN.mesh(matte, { cast: false })];
   scene.add(...roof);
+  // 座椅布面自成一組，裝潢時只換顏色
+  if (!U.list.length) U.add(box(0.01, 0.01, 0.01, 0), '#ffffff', [0, -5, 0]);
+  const seats = U.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, color: C.chair }));
+  scene.add(seats);
+  // 可加裝的燈飾
+  const LB = new Batch(), CB = new Batch();
+  for (const x of [-4.35, 4.35]) for (const z of [-5.2, -2.6, 0, 2.6, 5.2]) {
+    LB.add(ball(0.2, 18, 12), '#ff4a33', [x, 3.02, z], [0, 0, 0], [1, 0.85, 1]).add(cyl(0.09, 0.09, 0.05, 14), '#ffc531', [x, 3.2, z]).add(cyl(0.09, 0.09, 0.05, 14), '#ffc531', [x, 2.85, z]).add(cyl(0.025, 0.04, 0.16, 8), '#ffc531', [x, 2.75, z]).add(cyl(0.008, 0.008, 0.28, 5), '#3a2420', [x, 3.36, z]);
+    CB.add(cyl(0.02, 0.02, 0.22, 6), '#d6a94a', [x, 3.39, z]).add(ring(0.24, 0.02, 24), '#ffd98a', [x, 3.22, z], [Math.PI / 2, 0, 0]).add(ring(0.14, 0.016, 20), '#ffd98a', [x, 3.08, z], [Math.PI / 2, 0, 0]);
+    for (let i = 0; i < 10; i++) { const a = i * 0.628; CB.add(ball(0.035, 8, 6), i % 2 ? '#e8f8ff' : '#bfe6ff', [x + Math.sin(a) * 0.24, 3.13, z + Math.cos(a) * 0.24], [0, 0, 0], [0.8, 1.7, 0.8]); if (i % 2) CB.add(ball(0.03, 8, 6), '#ffffff', [x + Math.sin(a) * 0.14, 3.0, z + Math.cos(a) * 0.14], [0, 0, 0], [0.8, 1.8, 0.8]); }
+  }
+  const lanterns = LB.mesh(lamps.material, { cast: false, receive: false }), crystal = CB.mesh(lamps.material, { cast: false, receive: false });
+  lanterns.visible = crystal.visible = false;
+  scene.add(lanterns, crystal);
+  const woodFloor = floor.material.map, cache = {};
+  const decorMap = (k, make) => (cache[k] ??= make());
+  let lightKind = 'down';
   const woodMap = T.woodTexture(); woodMap.wrapS = woodMap.wrapT = THREE.RepeatWrapping;
   const woodMesh = new THREE.Mesh(mergeGeometries(woodList), new THREE.MeshStandardMaterial({ map: woodMap, roughness: 0.55 }));
   const propMesh = new THREE.Mesh(mergeGeometries(propList), new THREE.MeshStandardMaterial({ map: T.tabletopTexture(), roughness: 0.5 }));
@@ -260,7 +276,17 @@ export function buildRestaurant(scene, assets) {
   return {
     collision: col, sun, spot,
     /** 顯示或隱藏天花板 */
-    roof(on) { for (const m of roof) m.visible = on; },
+    roof(on) { for (const m of roof) m.visible = on; lanterns.visible = on && lightKind === 'lantern'; crystal.visible = on && lightKind === 'crystal'; },
+    /** 套用裝潢；貼圖只在第一次使用時產生 */
+    decorate(d) {
+      floor.material.map = d.floor === 'checker' ? decorMap('checker', () => T.checkerTexture([W / 3, D / 3])) : d.floor === 'marble' ? decorMap('marble', () => T.marbleTexture([W / 4, D / 4])) : woodFloor;
+      floor.material.roughness = d.floor === 'darkwood' ? 0.5 : 0.28;
+      const w = { brick: ['#e7a283', false], night: ['#3f5591', true] }[d.wall];
+      const side = w ? decorMap('s' + d.wall, () => T.wallTexture(D, 9, ...w)) : sideMap, back = w ? decorMap('b' + d.wall, () => T.wallTexture(W, 6, ...w)) : backMap;
+      walls[0].material.map = walls[1].material.map = side; walls[2].material.map = back;
+      seats.material.color.set({ velvet: '#2f4a8c', royal: '#b3202c' }[d.seat] || C.chair);
+      lightKind = d.light; lanterns.visible = lightKind === 'lantern'; crystal.visible = lightKind === 'crystal';
+    },
     /** k：1 正常、0 全暗 */
     light(k) {
       sun.intensity = 2.1 * (0.06 + 0.94 * k); hemi.intensity = 2 * (0.13 + 0.87 * k); scene.environmentIntensity = 0.32 * (0.15 + 0.85 * k);

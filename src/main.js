@@ -39,6 +39,8 @@ async function boot() {
   $('btn-titles').onclick = openPanel('titles', titles);
   $('shop-back').onclick = () => { shop.close(); back(); };
   $('titles-back').onclick = back;
+  for (const b of document.querySelectorAll('#modes button')) b.onclick = () => { game.progress.setMode(b.dataset.mode); ui.wallet(game.progress); };
+  $('btn-ult').addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); game.fightKey('ult'); });
   $('btn-practice').onclick = () => game.practice();
   $('btn-rematch').onclick = () => game.rematch();
   $('btn-giveup').onclick = () => game.leaveFight();
@@ -75,6 +77,7 @@ async function boot() {
     game.audio.unlock(); game.audio.playMusic('boss');
     clearTimeout(hush); hush = setTimeout(() => { if (inMenu()) game.audio.stopMusic(0.6); }, 3500);
   });
+  bind('opt-buzz', 'buzz', 'on', v => { game.vibrate = v === 'on'; });
   bind('opt-fps', 'fps', 'off', v => { $('fps').hidden = v !== 'on'; });
 }
 

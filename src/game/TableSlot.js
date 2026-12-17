@@ -58,20 +58,22 @@ export class TableSlot {
     this.seats.forEach(c => c.leave());
     this.pot.group.visible = false;
     this.icon.visible = this.ring.group.visible = false;
-    this.waited = 0; this.vip = false;
+    this.waited = 0; this.vip = false; this.regular = null;
     this.flight = null; this.state = 'empty'; this.timer = 0;
   }
 
-  arrive(type = weightedPick(this.rules.weights)) {
+  arrive(type) {
     this.clear();
+    this.regular = type ? null : this.pickRegular?.() || null; // 熟客上門
+    type ??= this.regular?.type ?? weightedPick(this.rules.weights);
     this.limit = this.rules.patience; // 入座時決定耐心，途中升級不影響已坐下的客人
     this.type = type;
     this.warned = false;
     this.leadIndex = Math.random() < 0.5 ? 0 : 1;
     const [hx, hz] = this.layout.hobs[this.leadIndex];
     this.hob.x = hx; this.hob.z = hz;
-    this.lead.sit(type);
-    if (Math.random() < GAME.customers.companionChance) this.seats[1 - this.leadIndex].sit(type, this.lead.look);
+    this.lead.sit(type, null, this.regular?.look);
+    if (!this.regular && Math.random() < GAME.customers.companionChance) this.seats[1 - this.leadIndex].sit(type, this.lead.look);
     this.icon.geometry = this.iconGeos[type];
     this.setScale(0.001);
     this.state = 'arriving'; this.timer = 0;
@@ -84,6 +86,7 @@ export class TableSlot {
   /** 等太久：原地換成另一種客人，重新計時 */
   turnInto(type) {
     const n = this.guests.length;
+    this.regular = null;
     this.type = type;
     this.limit = this.rules.patience;
     this.waited = 0; this.warned = false;

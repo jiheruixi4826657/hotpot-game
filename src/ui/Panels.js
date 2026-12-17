@@ -1,50 +1,75 @@
-import { SKINS, TITLES } from '../config/extras.js';
+import { DECOR, HELPERS, SKINS, TITLES } from '../config/extras.js';
+import { REGULAR, REGULARS } from '../config/regulars.js';
 
 const $ = id => document.getElementById(id);
 const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const GROUPS = { skin: ['造型', SKINS], decor: ['裝潢', DECOR], help: ['幫手', null] };
 
-/** 造型商店：點一下先試穿（3D 店員即時換裝），再按按鈕購買或穿上 */
+/** 商店：造型與裝潢可先試看（3D 畫面即時更換），再按按鈕購買或使用；幫手是雇用制 */
 export class Shop {
   constructor(game) {
-    this.g = game; this.slot = 'head'; this.try = null;
+    this.g = game; this.group = 'skin'; this.slot = 'head'; this.try = null;
     $('shop-buy').onclick = () => {
-      const it = this.try;
-      if (!it || !this.g.progress.takeSkin(this.slot, it.id)) return;
+      const p = this.g.progress, it = this.try || this.current();
+      const ok = this.group === 'help' ? p.toggleHelper(it.id) : p.takeSkin(this.slot, it.id);
+      if (!ok) return;
       this.g.audio.play('upgrade'); this.g.dress(); this.g.fx.confetti(this.g.player.pos, 30);
-      const got = this.g.progress.claim({ s: this.g.stats, done: false, boss: null });
+      this.g.helpers.reset();
+      const got = p.claim({ s: this.g.stats, done: false, boss: null });
       if (got.length) this.g.ui.unlocked(got);
       this.render();
     };
   }
   open() { this.try = null; this.render(); }
   close() { this.g.dress(); }
+  current() { return this.group === 'help' ? HELPERS[0] : GROUPS[this.group][1][this.slot].items.find(x => x.id === this.g.progress.wear[this.slot]); }
+  go(group, slot) { this.group = group; this.slot = slot; this.try = null; this.g.dress(); this.render(); }
 
   render() {
-    const p = this.g.progress, S = SKINS[this.slot];
+    const p = this.g.progress, help = this.group === 'help', set = GROUPS[this.group][1];
     $('shop-money').textContent = p.money;
-    $('shop-tabs').replaceChildren(...Object.entries(SKINS).map(([k, v]) => { const b = make('button', k === this.slot ? 'on' : '', v.name); b.onclick = () => { this.slot = k; this.try = null; this.g.dress(); this.render(); }; return b; }));
-    const cur = this.try?.id || p.wear[this.slot];
-    $('shop-items').replaceChildren(...S.items.map(it => {
-      const on = p.wear[this.slot] === it.id, own = p.ownsSkin(it.id);
-      const b = make('button', `${it.id === cur ? 'sel' : ''}${on ? ' worn' : ''}`);
-      const c = make('i'); c.style.background = it.pot || it.look?.band || it.look?.apron || it.look?.shirt || { chefhat: '#ffffff', chili: '#e3261b', crown: '#ffc531', navy: '#22356b', yellow: '#ffc531' }[it.id] || '#ffffff';
-      b.append(c, make('b', '', it.name), make('small', '', on ? '使用中' : own ? '已擁有' : it.cost + ' 元'));
-      b.onclick = () => { this.try = it; this.g.dress({ [this.slot]: it.id }); this.render(); };
+    $('shop-groups').replaceChildren(...Object.entries(GROUPS).map(([k, [name, v]]) => { const b = make('button', k === this.group ? 'on' : '', name); b.onclick = () => this.go(k, v ? Object.keys(v)[0] : null); return b; }));
+    $('shop-tabs').hidden = help;
+    if (!help) $('shop-tabs').replaceChildren(...Object.entries(set).map(([k, v]) => { const b = make('button', k === this.slot ? 'on' : '', v.name); b.onclick = () => this.go(this.group, k); return b; }));
+    const sel = this.try || this.current(), items = help ? HELPERS : set[this.slot].items;
+    const own = it => (help ? p.helpers.has(it.id) : p.ownsSkin(it.id)), on = it => (help ? p.working(it.id) : p.wear[this.slot] === it.id);
+    $('shop-items').replaceChildren(...items.map(it => {
+      const b = make('button', `${it.id === sel.id ? 'sel' : ''}${on(it) ? ' worn' : ''}`), c = make('i');
+      c.style.background = it.dot || it.pot || it.look?.band || it.look?.apron || it.look?.shirt || { chefhat: '#ffffff', chili: '#e3261b', crown: '#ffc531', navy: '#22356b', yellow: '#ffc531' }[it.id] || '#ffffff';
+      b.append(c, make('b', '', it.name), make('small', '', on(it) ? (help ? '上班中' : '使用中') : own(it) ? (help ? '休息中' : '已擁有') : it.cost + ' 元'));
+      b.onclick = () => { this.try = it; if (!help) this.g.dress({ [this.slot]: it.id }); this.render(); };
       return b;
     }));
-    const it = this.try || S.items.find(x => x.id === p.wear[this.slot]), buy = $('shop-buy');
-    const on = p.wear[this.slot] === it.id, own = p.ownsSkin(it.id);
-    buy.disabled = on || (!own && p.money < it.cost);
-    buy.textContent = on ? '使用中' : own ? '穿上' : p.money < it.cost ? `還差 ${it.cost - p.money} 元` : `購買　${it.cost} 元`;
+    const note = $('shop-note'); note.hidden = !sel.text; note.textContent = sel.text || '';
+    const buy = $('shop-buy'), lack = !own(sel) && p.money < sel.cost;
+    buy.disabled = lack || (!help && on(sel));
+    buy.textContent = lack ? `還差 ${sel.cost - p.money} 元` : !own(sel) ? `${help ? '雇用' : '購買'}　${sel.cost} 元` : help ? (on(sel) ? '請他休息' : '請他上班') : on(sel) ? '使用中' : '使用';
   }
 }
 
-/** 稱號收藏：點已解鎖的稱號可以配戴 */
+/** 收藏：稱號（點已解鎖的可以配戴）與熟客故事 */
 export class Titles {
-  constructor(game) { this.g = game; }
+  constructor(game) { this.g = game; this.tab = 'titles'; for (const b of document.querySelectorAll('#col-tabs button')) b.onclick = () => { this.tab = b.dataset.tab; this.render(); }; }
   open() { this.render(); }
+
+  regulars() {
+    const p = this.g.progress, max = REGULAR.levels.at(-1);
+    $('titles-count').textContent = `${REGULARS.reduce((a, x) => a + p.bondLevel(x.id), 0)}／${REGULARS.length * REGULAR.levels.length} 段故事`;
+    $('titles-list').replaceChildren(...REGULARS.map(x => {
+      const n = p.bond[x.id], lv = p.told[x.id], met = n > 0 || lv > 0, next = REGULAR.levels[lv];
+      const d = make('article', met ? 'got' : ''), bar = make('div', 'meter'), i = make('i');
+      i.style.transform = `scaleX(${Math.min(1, n / max)})`; bar.append(i);
+      d.append(make('b', '', met ? x.name : '？？？'), make('span', '', met ? x.job : '還沒遇到的熟客'), bar, make('small', '', next ? `好感 ${n}，到 ${next} 解鎖下一段` : `好感 ${n}，已是老朋友`));
+      x.story.slice(0, lv).forEach(t => d.append(make('p', '', t)));
+      return d;
+    }));
+  }
+
   render() {
     const p = this.g.progress;
+    for (const b of document.querySelectorAll('#col-tabs button')) b.classList.toggle('on', b.dataset.tab === this.tab);
+    $('titles-list').classList.toggle('wide', this.tab === 'regulars');
+    if (this.tab === 'regulars') { this.regulars(); return; }
     $('titles-count').textContent = `${p.titles.size}／${TITLES.length}`;
     $('titles-list').replaceChildren(...TITLES.map(t => {
       const got = p.titles.has(t.id), on = p.title === t.id;

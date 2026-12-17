@@ -43,6 +43,7 @@ export class UI {
   wallet(p) {
     for (const id of ['menu-money', 'v-money']) $(id).textContent = p.money + ' 元';
     $('menu-title').textContent = p.titleName;
+    for (const b of document.querySelectorAll('#modes button')) b.classList.toggle('on', b.dataset.mode === p.mode);
     for (const id of ['btn-talents', 'btn-talents2']) $(id).classList.toggle('ready', p.canUpgrade);
   }
   /** 從開始畫面打開設定：沿用暫停面板 */
@@ -80,7 +81,12 @@ export class UI {
   // ── 對打 ──
   fightBegin(practice) { $('fight-result').hidden = true; $('fight-mode').textContent = practice ? '練習' : '最終對決'; }
   fightEnd() { this.card(null); }
+  /** 連擊數；0 時收起 */
+  hits(n) { const e = $('hits'); e.hidden = n < 2; if (n < 2) return; $('hits-n').textContent = n; e.dataset.hot = n >= 10 ? 2 : n >= 5 ? 1 : 0; e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); }
+  flash() { const e = $('flash'); e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); }
   fight(P, B, mods) {
+    $('rage').style.transform = `scaleX(${P.rage / 100})`; const full = P.rage >= 100;
+    if (this._full !== full) { this._full = full; $('btn-ult').classList.toggle('full', full); }
     const set = (id, hp) => { $(id).style.transform = `scaleX(${hp / 100})`; $(id + '-n').textContent = Math.ceil(hp); $(id).classList.toggle('low', hp <= 30); };
     set('hp-p', P.hp); set('hp-b', B.hp);
     const C = GAME.boss.player;
@@ -132,7 +138,8 @@ export class UI {
     this.promptTable = table;
     $('btn-serve').disabled = !table;
     e.hidden = !table;
-    if (table && e.dataset.type !== table.type) { e.dataset.type = table.type; $('prompt-type').textContent = TYPE[table.type]; }
+    const key = table && table.type + (table.regular?.id || '');
+    if (table && e.dataset.key !== key) { e.dataset.key = key; e.dataset.type = table.type; $('prompt-type').textContent = table.regular ? `熟客　${table.regular.name}` : TYPE[table.type]; }
   }
 
   slider(on, session, punish) {
@@ -145,7 +152,7 @@ export class UI {
     const t = session.table.type, S = GAME.scoring[t];
     e.dataset.result = '';
     e.dataset.type = t;
-    $('slider-who').textContent = TYPE[t];
+    $('slider-who').textContent = session.table.regular ? `熟客　${session.table.regular.name}` : TYPE[t];
     $('slider-pts').textContent = `上餐 ${signed(S.serve + S.tip)}　翻倒 ${signed(S.spill + (t === 'nasty' ? this._punish || 0 : 0))}`;
     $('slider-msg').textContent = document.body.classList.contains('touch') ? '方塊進紅區時，點一下畫面！' : '方塊進紅區時，按左鍵！';
   }
@@ -169,11 +176,11 @@ export class UI {
 
   clearWorld() { for (const x of [...this.floats, ...this.bubbles]) { x.life = 0; x.e.hidden = true; } this.prompt(null); $('burst').hidden = $('toast').hidden = $('event').hidden = true; this.card(null); this.cine(false); }
 
-  _pin(e, pos, cam, extra = '') {
+  _pin(e, pos, cam, extra = '', drop = 0) {
     V.copy(pos).project(cam);
     const ok = V.z < 1 && Math.abs(V.x) < 1.15 && Math.abs(V.y) < 1.2;
     if (ok) {
-      const x = Math.min(innerWidth - 124, Math.max(124, (V.x * 0.5 + 0.5) * innerWidth)), y = Math.max(Math.min(150, innerHeight * 0.33), (-V.y * 0.5 + 0.5) * innerHeight);
+      const x = Math.min(innerWidth - 124, Math.max(124, (V.x * 0.5 + 0.5) * innerWidth)), y = Math.max(Math.min(150, innerHeight * 0.33) + drop, (-V.y * 0.5 + 0.5) * innerHeight);
       e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%) ${extra}`;
     }
     return ok;
@@ -197,7 +204,7 @@ export class UI {
       b.who.headPosition(P2); P2.y += 0.62;
       b.e.hidden = !this._pin(b.e, P2, cam, `scale(${Math.min(1, b.t * 7).toFixed(2)})`);
     }
-    if (this.promptTable) { P2.set(this.promptTable.x, 2.45, this.promptTable.z); this._pin($('prompt'), P2, cam); }
+    if (this.promptTable) { P2.set(this.promptTable.x, 2.45, this.promptTable.z); this._pin($('prompt'), P2, cam, '', 58); }
   }
 
   fps(v) { $('fps').textContent = Math.round(v) + ' FPS'; }
@@ -206,7 +213,7 @@ export class UI {
     const t = st.title;
     $('v-title').textContent = t.name; $('v-note').textContent = t.note;
     const m = Math.floor(st.seconds / 60), s = Math.floor(st.seconds % 60);
-    const rows = [['成功上餐', st.serves + ' 次'], ['Perfect', st.perfect + ' 次'], ['最高連擊', st.maxCombo], ['好客人小費', st.tips + ' 次'], ['翻倒火鍋', `${st.spills} 次（制裁奧客 ${st.nastySpills}）`], ['等太久變奧客', st.turned + ' 桌'], ['下班時間', `${m} 分 ${String(s).padStart(2, '0')} 秒`], ['本局工資', st.wage + ' 元'], [`評比 ${grade.name} 獎金`, grade.bonus + ' 元']];
+    const rows = [['成功上餐', `${st.serves} 次${st.helped ? `（幫手 ${st.helped}）` : ''}`], ['Perfect', st.perfect + ' 次'], ['最高連擊', st.maxCombo], ['好客人小費', st.tips + ' 次'], ['翻倒火鍋', `${st.spills} 次（制裁奧客 ${st.nastySpills}）`], ['等太久變奧客', st.turned + ' 桌'], ['下班時間', `${m} 分 ${String(s).padStart(2, '0')} 秒`], ['本局工資', st.wage + ' 元'], [`評比 ${grade.name} 獎金`, grade.bonus + ' 元']];
     if (grade.boss) rows.push(['打敗超級奧客', grade.boss + ' 元']);
     $('v-grade').textContent = grade.name; $('v-grade').dataset.g = grade.name;
     $('v-rows').replaceChildren(...rows.map(([a, b]) => { const r = document.createElement('div'), k = document.createElement('dt'), d = document.createElement('dd'); k.textContent = a; d.textContent = b; r.append(k, d); return r; }));

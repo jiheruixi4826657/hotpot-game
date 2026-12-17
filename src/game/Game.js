@@ -21,6 +21,8 @@ import { Progress } from './Progress.js';
 import { Hazards } from '../world/Hazards.js';
 import { BossFight } from './BossFight.js';
 import { RandomEvents } from './RandomEvents.js';
+import { Helpers } from './Helpers.js';
+import { REGULAR, REGULARS } from '../config/regulars.js';
 
 const V = new THREE.Vector3();
 const IN_GAME = new Set(['playing', 'aim', 'hold', 'resolve']);
@@ -85,6 +87,8 @@ export class Game {
     this.hazards = new Hazards(this.scene, this.skin);
     this.events2 = new RandomEvents(this);
     this.boss = new BossFight(this);
+    this.helpers = new Helpers(this, this.assets);
+    for (const t of this.tables) t.pickRegular = () => this.pickRegular();
     this.dress();
     this.player.onLand = k => { this.audio.play('step'); for (let i = 0; i < 5; i++) this.fx.puff(this.player.pos.x + rand(-0.3, 0.3), 0.08, this.player.pos.z + rand(-0.3, 0.3), 0.28, 0.3, 0.15); if (k > 0.5 && this.player.hasPot) for (let i = 0; i < 4; i++) this.fx.dribble(this.player.pot.group.getWorldPosition(V), this.player.vel); };
     this.rig = new CameraRig(this.camera, this.world.collision);
@@ -94,7 +98,7 @@ export class Game {
     this.input.onLockLost = () => this.pause();
     this.input.onJump = () => { if (this.state === 'fight') this.fightKey('jump'); else this.jump(); };
     this.input.onAltClick = () => this.fightKey('kick');
-    this.input.onKey = code => { const k = { KeyJ: 'punch', KeyK: 'kick', KeyL: 'soup', KeyE: 'soup', ShiftLeft: 'roll', ShiftRight: 'roll' }[code]; if (k) this.fightKey(k); };
+    this.input.onKey = code => { const k = { KeyJ: 'punch', KeyK: 'kick', KeyL: 'soup', KeyE: 'soup', KeyQ: 'ult', KeyR: 'ult', ShiftLeft: 'roll', ShiftRight: 'roll' }[code]; if (k) this.fightKey(k); };
     this.input.onEscape = () => this.pause();
     this.input.tapNow = () => this.state === 'aim' || this.state === 'entry' || (this.state === 'fight' && this.boss.phase === 'enter');
     this.input.onStick = s => this.ui.stick(s);
@@ -116,7 +120,23 @@ export class Game {
   }
 
   /** 套用造型；preview 可傳入試穿中的項目 */
-  dress(preview) { const o = this.progress.outfit(preview); this.player.dress(o.parts, o.pot); }
+  dress(preview) { const o = this.progress.outfit(preview); this.player.dress(o.parts, o.pot); this.world.decorate(this.progress.decor(preview)); }
+
+  /** 手機震動（iPhone 的瀏覽器不支援，會自動略過） */
+  buzz(ms) { if (this.input.touch && this.vibrate !== false) navigator.vibrate?.(ms); }
+
+  /** 熟客上門：同一時間只有一位 */
+  pickRegular() {
+    if (!IN_GAME.has(this.state) || Math.random() > REGULAR.chance || this.tables.some(t => t.regular)) return null;
+    const rest = REGULARS.filter(x => x.id !== this.lastRegular);
+    const x = pick(rest); this.lastRegular = x.id;
+    return x;
+  }
+  /** 熟客好感變化 */
+  bond(reg, n) {
+    const got = this.progress.addBond(reg.id, n);
+    if (got) { this.ui.toast(`${reg.name}好感升級！送你 ${got.gift} 元，新故事在「收藏」`, 0); this.audio.play('upgrade'); this.claim(); }
+  }
 
   /** 檢查新稱號並通知 */
   claim(extra = {}) {
@@ -127,17 +147,17 @@ export class Game {
 
   /** 依本局分數與天賦算出目前規則 */
   applyLevel() {
-    const L = GAME.levels[this.stats.level], m = this.progress.mods, S = GAME.slider, W = GAME.customers.weights;
+    const L = GAME.levels[this.stats.level], m = this.progress.mods, D = this.progress.modeRule, S = GAME.slider, W = GAME.customers.weights;
     Object.assign(this.rules, {
-      sweep: S.sweepSeconds * L.sweep * (1 + m.slow),
-      good: S.goodHalf * L.zone * (1 + m.zone),
-      perfect: S.perfectHalf * L.zone * (1 + m.perfect),
-      patience: GAME.patience.seconds - L.patienceLoss + m.patience,
+      sweep: S.sweepSeconds * L.sweep * D.sweep * (1 + m.slow),
+      good: S.goodHalf * L.zone * D.zone * (1 + m.zone),
+      perfect: S.perfectHalf * L.zone * D.zone * (1 + m.perfect),
+      patience: GAME.patience.seconds - L.patienceLoss + D.patience + m.patience,
       weights: { ...W, nice: W.nice + m.nice, normal: W.normal - m.nice },
-      respawn: L.respawn, niceCalm: m.niceCalm,
+      respawn: L.respawn * D.respawn, niceCalm: m.niceCalm,
     });
-    if (this.hazards) this.hazards.count = L.hazards;
-    this.ui.level(this.stats.level + 1, L.name);
+    if (this.hazards) this.hazards.count = Math.max(0, Math.min(GAME.hazards.max, L.hazards + (this.stats.level ? D.hazards : 0)));
+    this.ui.level(this.stats.level + 1, (this.progress.mode === 'normal' ? '' : D.name + '・') + L.name);
   }
 
   checkLevel() {
@@ -168,6 +188,7 @@ export class Game {
     this.ui.clearWorld();
     this.player.reset();
     this.player.mods = this.progress.mods;
+    this.helpers.reset();
     const C = GAME.customers, order = opening ? [...this.tables].sort(() => Math.random() - 0.5) : this.tables;
     order.forEach((t, i) => {
       if (!opening || i < C.openingTables) t.arrive();
@@ -227,7 +248,7 @@ export class Game {
   // ───────── 超級奧客 ─────────
   startBoss(practice = false) {
     this.session = null; this.events = []; this.active = null; this.serveQueued = 0; this.slow = 1;
-    this.events2.reset(); this.hazards.reset(); this.hazards.count = 0;
+    this.events2.reset(); this.hazards.reset(); this.hazards.count = 0; this.helpers.hide();
     this.player.stop(); this.player.play('move'); this.player.refill(); this.player.potScale = 1;
     this.ui.clearWorld(); this.ui.slider(false); this.ui.prompt(null);
     this.progress.metBoss = true; this.progress.save();
@@ -298,7 +319,8 @@ export class Game {
     this.hazards.reset();
     const grade = this.progress.rate(this.stats);
     const bossWon = this.stats.boss?.won;
-    grade.boss = bossWon ? GAME.boss.reward : 0;
+    grade.boss = bossWon ? Math.round(GAME.boss.reward * this.progress.modeRule.reward) : 0;
+    this.helpers.hide();
     this.progress.earn(grade.bonus + grade.boss);
     const got = this.progress.claim({ s: this.stats, done: true, grade: grade.name, boss: null });
     this.after(0.9, () => { this.input.unlock(); this.ui.victory(this.stats, grade); this.ui.wallet(this.progress); if (got.length) this.ui.unlocked(got); });
@@ -308,6 +330,7 @@ export class Game {
 
   /** 等太久變臉：一般客人 → 奧客（扣分）、好客人 → 一般客人 */
   turnSour(table) {
+    if (table.regular) this.bond(table.regular, -1);
     const from = table.type, rule = GAME.patience.turns[from];
     const points = rule.points ? Math.min(0, rule.points + this.progress.mods.turnRelief) : 0;
     for (const c of table.guests) for (let i = 0; i < 6; i++) this.fx.puff(c.group.position.x + rand(-0.25, 0.25), 0.7 + i * 0.17, c.group.position.z + rand(-0.25, 0.25), 0.55, 0.7, 0.3);
@@ -322,6 +345,7 @@ export class Game {
 
   /** 奧客入座的警示音；短時間內連續出現只播一次 */
   greet(table) {
+    if (table.regular && IN_GAME.has(this.state)) this.after(0.6, () => { if (table.regular) this.ui.say(table.lead, table.regular.hello, table.type, 3); });
     if (table.type !== 'nasty' || !IN_GAME.has(this.state) || this.time - this.greetAt < 2.5) return;
     this.greetAt = this.time;
     this.audio.play('nastyArrive');
@@ -419,6 +443,7 @@ export class Game {
     const results = this.stats.settle(type, s.result, this.progress.mods.punish);
     const extra = this.events2.onServe(t, miss, this.stats);
     if (extra?.points) { this.stats.score = Math.max(0, this.stats.score + extra.points); results.push({ text: extra.text, points: extra.points, kind: extra.points > 0 ? 'tip' : 'bad' }); }
+    if (t.regular) this.bond(t.regular, miss ? -1 : s.result === 'perfect' ? 2 : 1);
     const M = this.progress.mods; let pay = miss ? (type === 'nasty' ? M.punishPay : 0) : this.progress.wage(type, s.result);
     if (extra?.double) pay *= 2;
     if (extra?.money) pay += extra.money;
@@ -454,7 +479,7 @@ export class Game {
     const tier = this.stats.comboTier;
     if (tier > before) { this.audio.play('combo', tier); this.ui.comboBurst(this.stats.combo, tier); this.fx.sparkle(this.player.pos, 16 + tier * 14, 4 + tier); if (tier === 3) this.fx.confetti(this.player.pos, 70); }
     this.checkLevel();
-    this.claim();
+    this.claim(); this.buzz(miss ? 60 : 20);
     if (this.stats.won) { if (GAME.boss.enabled) this.startBoss(); else this.win(); }
   }
 
@@ -503,6 +528,8 @@ export class Game {
     this.dripGuests(dt);
     if (inGame) this.fx.aura(this.stats.comboTier, P.pos, time, dt);
     this.events2.update(dt, inGame, P.pos);
+    this.helpers.update(dt, inGame, time);
+    if (this.state === 'playing' && this.stats.won) { if (GAME.boss.enabled) this.startBoss(); else this.win(); } // 幫手湊滿分數時
     this.fx.showRing(this.active, dt, time);
     this.fx.update(dt, P.pos);
     if (inGame) this.talk(dt);

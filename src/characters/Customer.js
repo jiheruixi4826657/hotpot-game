@@ -32,10 +32,11 @@ export class Customer {
     this.group.visible = false;
   }
 
-  sit(type, avoid) {
+  sit(type, avoid, fixed) {
     this.type = type;
     let look;
-    do look = pick(LOOKS[type]); while (look === avoid && LOOKS[type].length > 1);
+    if (fixed) look = fixed; // 熟客有固定外觀
+    else do look = pick(LOOKS[type]); while (look === avoid && LOOKS[type].length > 1);
     this.look = look;
     this.char.setGeometry(lookGeometry(look));
     const key = 'customer_' + type;

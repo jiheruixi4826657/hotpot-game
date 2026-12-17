@@ -1,8 +1,12 @@
 import { BASE_MODS, ECONOMY, LINKS, NODES } from '../config/talents.js';
-import { SKINS, TITLES } from '../config/extras.js';
+import { DECOR, HELPERS, SKINS, TITLES } from '../config/extras.js';
+import { GAME } from '../config/game.js';
+import { REGULAR, REGULARS } from '../config/regulars.js';
 import { store } from '../core/storage.js';
 
-const skinById = id => { for (const k in SKINS) { const x = SKINS[k].items.find(i => i.id === id); if (x) return x; } return null; };
+/** 所有可購買、可裝備的欄位：造型＋裝潢 */
+export const SLOTS = { ...SKINS, ...DECOR };
+const skinById = id => { for (const k in SLOTS) { const x = SLOTS[k].items.find(i => i.id === id); if (x) return x; } return null; };
 
 /** 跨局保存的進度：錢包、天賦、造型與稱號。 */
 export class Progress {
@@ -14,15 +18,22 @@ export class Progress {
     const list = v => (Array.isArray(v) ? v : []);
     this.skins = new Set(list(d.skins).filter(id => skinById(id)));
     this.wear = {};
-    for (const slot in SKINS) { const id = d.wear?.[slot], first = SKINS[slot].items[0].id; this.wear[slot] = SKINS[slot].items.some(x => x.id === id) && (id === first || this.skins.has(id)) ? id : first; }
+    for (const slot in SLOTS) { const id = d.wear?.[slot], first = SLOTS[slot].items[0].id; this.wear[slot] = SLOTS[slot].items.some(x => x.id === id) && (id === first || this.skins.has(id)) ? id : first; }
     this.titles = new Set(list(d.titles).filter(id => TITLES.some(t => t.id === id)));
     this.title = this.titles.has(d.title) ? d.title : null;
     this.days = Number.isFinite(d.days) ? d.days : 0;
     this.metBoss = !!d.metBoss;
+    this.mode = GAME.modes[d.mode] ? d.mode : 'normal';
+    this.helpers = new Set(list(d.helpers).filter(id => HELPERS.some(h => h.id === id)));   // 已雇用
+    this.resting = new Set(list(d.resting).filter(id => this.helpers.has(id)));             // 今天休息
+    this.bond = {};
+    for (const x of REGULARS) { const n = d.bond?.[x.id]; this.bond[x.id] = Number.isFinite(n) ? Math.max(0, n) : 0; }
+    this.told = {}; // 已領過禮金的最高階段
+    for (const x of REGULARS) { const n = d.told?.[x.id]; this.told[x.id] = Number.isFinite(n) ? n : 0; }
     this.refresh();
   }
   save() {
-    store.set('progress', JSON.stringify({ v: 2, money: this.money, owned: [...this.owned], skins: [...this.skins], wear: this.wear, titles: [...this.titles], title: this.title, days: this.days, metBoss: this.metBoss }));
+    store.set('progress', JSON.stringify({ v: 2, money: this.money, owned: [...this.owned], skins: [...this.skins], wear: this.wear, titles: [...this.titles], title: this.title, days: this.days, metBoss: this.metBoss, mode: this.mode, helpers: [...this.helpers], resting: [...this.resting], bond: this.bond, told: this.told }));
   }
 
   // ── 造型 ──
@@ -31,13 +42,42 @@ export class Progress {
   takeSkin(slot, id) {
     const it = skinById(id);
     if (!this.ownsSkin(id)) { if (this.money < it.cost) return false; this.money -= it.cost; this.skins.add(id); }
-    this.wear[slot] = id; this.save();
+    this.wear[slot] = id; this.refresh(); this.save();
     return true;
   }
   outfit(preview = {}) {
     const on = Object.keys(SKINS).map(slot => SKINS[slot].items.find(x => x.id === (preview[slot] || this.wear[slot])));
     return { parts: on.map(x => x.look).filter(Boolean), pot: on.find(x => x.pot)?.pot };
   }
+
+  /** 目前裝潢；preview 為試看中的項目 */
+  decor(preview = {}) { return Object.fromEntries(Object.keys(DECOR).map(k => [k, preview[k] || this.wear[k]])); }
+
+  // ── 幫手 ──
+  /** 未雇用就付錢，已雇用則切換上班／休息；回傳是否成功 */
+  toggleHelper(id) {
+    const h = HELPERS.find(x => x.id === id);
+    if (!this.helpers.has(id)) { if (this.money < h.cost) return false; this.money -= h.cost; this.helpers.add(id); }
+    else if (!this.resting.delete(id)) this.resting.add(id);
+    this.save();
+    return true;
+  }
+  working(id) { return this.helpers.has(id) && !this.resting.has(id); }
+
+  // ── 熟客 ──
+  bondLevel(id) { return REGULAR.levels.filter(n => this.bond[id] >= n).length; }
+  /** 增減好感；若解鎖新故事，發禮金並回傳 { level, gift } */
+  addBond(id, n) {
+    this.bond[id] = Math.max(0, this.bond[id] + n);
+    const lv = this.bondLevel(id);
+    let out = null;
+    if (lv > this.told[id]) { const gift = REGULAR.gifts[lv - 1]; this.told[id] = lv; this.money += gift; out = { level: lv, gift }; }
+    this.save();
+    return out;
+  }
+
+  get modeRule() { return GAME.modes[this.mode]; }
+  setMode(m) { this.mode = m; this.save(); }
 
   // ── 稱號 ──
   /** 檢查並領取新稱號，回傳這次新解鎖的清單 */
@@ -52,6 +92,7 @@ export class Progress {
   refresh() {
     this.mods = { ...BASE_MODS };
     for (const id of this.owned) for (const [k, v] of Object.entries(NODES[id].fx)) this.mods[k] += v;
+    for (const slot in DECOR) for (const [k, v] of Object.entries(DECOR[slot].items.find(x => x.id === this.wear[slot])?.fx || {})) this.mods[k] += v;
   }
 
   earn(n) { this.money += n; this.save(); }
@@ -93,6 +134,6 @@ export class Progress {
     const R = ECONOMY.rating, bad = s.spills - s.nastySpills;
     const score = R.start - bad * R.badSpill - s.turned * R.turned - Math.max(0, s.seconds - R.parSeconds) * R.perSecondOver + (s.serves ? (s.perfect / s.serves) * R.perfect : 0);
     const g = ECONOMY.grades.find(x => score >= x.min);
-    return { name: g.name, score: Math.round(score), bonus: Math.round(g.bonus * (1 + this.mods.bonus)) };
+    return { name: g.name, score: Math.round(score), bonus: Math.round(g.bonus * (1 + this.mods.bonus) * this.modeRule.reward) };
   }
 }

@@ -58,8 +58,9 @@ export class BossFight {
   begin(practice = false) {
     const g = this.g, A = GAME.boss;
     this.practice = practice;
-    this.mods = g.progress.mods;
-    this.P = { hp: A.player.hp, x: LANE, z: -1.5, yaw: 0, act: null, t: 0, hit: false, cd: { soup: 0, kick: 0, punch: 0, roll: 0 }, inv: 0, stun: 0, move: 0, phase: 0, px: 0, pz: 0, y: 0, vy: 0, jumps: 0, revive: this.mods.revive, down: 0, last: '' };
+    this.mods = g.progress.mods; this.rule = g.progress.modeRule;
+    this.combo = 0; this.comboT = 0; this.bestCombo = 0; this.stop = 0; this.ult = null;
+    this.P = { hp: A.player.hp, x: LANE, z: -1.5, yaw: 0, act: null, t: 0, hit: false, cd: { soup: 0, kick: 0, punch: 0, roll: 0 }, inv: 0, stun: 0, move: 0, phase: 0, px: 0, pz: 0, rage: 0, y: 0, vy: 0, jumps: 0, revive: this.mods.revive, down: 0, last: '' };
     this.B = { hp: A.hp, x: LANE, y: 0, z: 6.9, yaw: Math.PI, act: null, t: 0, hit: false, think: 0.9, down: 0, flinch: 0, rage: false, punched: 0, phase: 0, move: 0, n: 0, immune: false, forced: 0, spin: 0, stretch: 1 };
     this.taught = false;
     this.t = 0; this.seconds = 0; this.shake = 0; this.phase = 'enter'; this.said = 0; this.stomp = 0; this.result = null;
@@ -91,7 +92,7 @@ export class BossFight {
     this.group.visible = false;
     for (const s of this.stars) { s.on = false; s.m.visible = false; }
     this.wave.visible = this.mark.visible = this.lane.visible = false;
-    g.world.roof(true);
+    g.world.roof(true); document.body.classList.remove('finish'); this._hidePots(); g.ui.hits(0);
     for (const t of g.tables) t.freeze = false;
     p.group.rotation.set(0, p.yaw, 0);
     p.pos.y = 0;
@@ -108,7 +109,8 @@ export class BossFight {
 
   action(name) {
     const P = this.P;
-    if (this.phase !== 'fight' || P.stun > 0 || P.down > 0 || P.cd[name] > 0) return false;
+    if (name === 'ult') return this.startUlt();
+    if (this.phase !== 'fight' || this.ult || P.stun > 0 || P.down > 0 || P.cd[name] > 0) return false;
     if (name === 'jump') { // 習得二段跳時空中可再跳一次
       if (P.act || P.jumps >= (this.mods.doubleJump ? 2 : 1)) return false;
       P.vy = GAME.player.jump.speed * Math.sqrt(1 + this.mods.jump) * (P.jumps ? 0.82 : 1); P.jumps++;
@@ -133,6 +135,41 @@ export class BossFight {
     return true;
   }
 
+  /** 怒氣集滿：全店火鍋齊發 */
+  startUlt() {
+    const P = this.P, B = this.B, g = this.g;
+    if (this.phase !== 'fight' || P.rage < 100 || P.down > 0 || P.y > 0.05 || this.ult) return false;
+    if (B.immune) { g.ui.toast('他正在滾地，等他停下來再放！', 0); return false; }
+    P.rage = 0; P.act = null; P.stun = 0; P.inv = 4; P.px = P.pz = 0;
+    this._rest(); B.y = 0; B.down = 0; B.stunned = 2.15; this.mark.visible = false; this.waveT = -1; this.wave.visible = false;
+    for (const s of this.stars) { s.on = false; s.m.visible = false; }
+    this.ult = { t: 0, n: 0, from: g.tables.map(t => new THREE.Vector3(t.hob.x, 0.8, t.hob.z)) };
+    for (const t of g.tables) { t.pot.group.visible = true; t.pot.full = true; t.pot.group.rotation.set(0, 0, 0); t.pot.group.scale.setScalar(1.25); }
+    g.ui.card('全店火鍋齊發！', '', 1.1);
+    g.audio.play('fightStart'); g.audio.play('spill'); this.shake = 1;
+    g.buzz(60);
+    return true;
+  }
+  _ult(dt) {
+    const U = this.ult, g = this.g, B = this.B;
+    U.t += dt;
+    g.tables.forEach((t, i) => {
+      const p = t.pot.group, a = U.from[i], t0 = 0.75 + i * 0.13, k = clamp((U.t - t0) / 0.38, 0, 1);
+      if (!p.visible) return;
+      const lift = smooth(U.t / 0.6) * 1.7;
+      if (k <= 0) { p.position.set(a.x, a.y + lift + Math.sin(U.t * 9 + i) * 0.05, a.z); p.rotation.y = U.t * 5; return; }
+      p.position.set(lerp(a.x, B.x, k), lerp(a.y + 1.7, 1.9, k) + Math.sin(k * Math.PI) * 0.9, lerp(a.z, B.z, k)); p.rotation.set(k * 7, 0, k * 4);
+      if (k >= 1) {
+        p.visible = false; U.n++;
+        V.set(B.x, 1.8, B.z); g.fx.splash(V, 0.4); this.stop = 0.03;
+        this.hurtBoss(GAME.boss.rage.potDamage, 'ult');
+      }
+    });
+    if (U.t > 2.5 || this.phase !== 'fight') { this.ult = null; this.P.inv = 0.4; this._hidePots(); }
+  }
+  _hidePots() { for (const t of this.g.tables) { t.pot.group.visible = false; t.pot.group.scale.setScalar(1); t.pot.group.rotation.set(0, 0, 0); } }
+  gain(n) { this.P.rage = Math.min(100, this.P.rage + n); }
+
   dist() { return Math.hypot(this.P.x - this.B.x, this.P.z - this.B.z); }
 
   hurtBoss(dmg, kind) {
@@ -140,10 +177,16 @@ export class BossFight {
     if (this.phase !== 'fight' || B.immune) return;
     B.hp = Math.max(0, B.hp - dmg); this.P.last = kind;
     V.set(B.x, 2.35 + B.y, B.z);
-    g.ui.float(V.clone(), { text: { soup: '潑湯', kick: '掃堂腿', punch: '正拳' }[kind], points: -dmg, kind: kind === 'soup' ? 'punish' : 'perfect' }, 0);
-    this.shake = { soup: 0.9, kick: 0.6, punch: 0.4 }[kind];
+    g.ui.float(V.clone(), { text: { soup: '潑湯', kick: '掃堂腿', punch: '正拳', ult: '' }[kind], points: -dmg, kind: kind === 'soup' || kind === 'ult' ? 'punish' : 'perfect' }, 0);
+    this.shake = { soup: 0.9, kick: 0.6, punch: 0.4, ult: 1 }[kind];
+    // 打擊感：停格、震動、連擊
+    const R = GAME.boss.rage;
+    if (kind !== 'ult') { this.stop = GAME.boss.hitStop[kind]; this.gain(R[kind]); }
+    this.combo++; this.comboT = GAME.boss.comboSeconds; this.bestCombo = Math.max(this.bestCombo, this.combo);
+    g.ui.hits(this.combo); g.buzz({ punch: 15, kick: 30, soup: 45, ult: 25 }[kind]);
     { const D = Math.max(0.1, this.dist()); V.set(B.x + ((this.P.x - B.x) / D) * 0.4, kind === 'kick' ? 0.4 : 1.75, B.z + ((this.P.z - B.z) / D) * 0.4); }
-    if (kind === 'soup') { g.audio.play('customerSplash'); g.fx.splash(V, 0.75); B.flinch = 0.35; this.char.tint = 0.7; }
+    if (kind === 'ult') { if (this.ult.n % 3 === 1) g.audio.play('customerSplash'); B.flinch = 0.3; this.char.tint = 0.8; }
+    else if (kind === 'soup') { g.audio.play('customerSplash'); g.fx.splash(V, 0.75); B.flinch = 0.35; this.char.tint = 0.7; }
     else { if (kind === 'punch') g.audio.play('punch'); g.fx.sparkle(V, 14, 2.6); B.flinch = Math.max(B.flinch, 0.16); }
     if (kind === 'punch') { B.punched++; this.bruises.forEach((b, i) => { b.visible = B.punched >= [1, 3, 5, 7, 9][i]; }); }
     if (kind === 'kick' && B.down <= 0 && B.y < 0.3) { // 掃倒：打斷目前招式
@@ -159,10 +202,11 @@ export class BossFight {
     const g = this.g, P = this.P;
     if (this.phase !== 'fight' || P.down > 0) return;
     V.set(P.x, 1.95, P.z);
-    if (kind && P.y > GAME.boss.moves.rollout.clear) { if (!P.leapt) { P.leapt = true; g.audio.play('dodge'); V.y += P.y; g.ui.float(V.clone(), { text: '跳過了！', points: 0, kind: 'good', plain: true }, 0); g.fx.sparkle(V, 12, 2); } return; }
-    if (kind !== 'ground' && P.act === 'roll' && P.t < 0.4) { if (!P.evaded) { P.evaded = true; g.audio.play('dodge'); g.ui.float(V.clone(), { text: '閃過！', points: 0, kind: 'good', plain: true }, 0); g.fx.sparkle(V, 8, 2); } return; }
+    if (kind && P.y > GAME.boss.moves.rollout.clear) { if (!P.leapt) { P.leapt = true; this.gain(GAME.boss.rage.dodge); g.audio.play('dodge'); V.y += P.y; g.ui.float(V.clone(), { text: '跳過了！', points: 0, kind: 'good', plain: true }, 0); g.fx.sparkle(V, 12, 2); } return; }
+    if (kind !== 'ground' && P.act === 'roll' && P.t < 0.4) { if (!P.evaded) { P.evaded = true; this.gain(GAME.boss.rage.dodge); g.audio.play('dodge'); g.ui.float(V.clone(), { text: '閃過！', points: 0, kind: 'good', plain: true }, 0); g.fx.sparkle(V, 8, 2); } return; }
     if (P.inv > 0) return;
-    dmg = Math.max(1, Math.round(dmg * (1 - this.mods.guard)));
+    dmg = Math.max(1, Math.round(dmg * this.rule.bossDamage * (1 - this.mods.guard)));
+    this.gain(dmg * GAME.boss.rage.hurtPerHp); this.combo = 0; g.ui.hits(0); this.stop = GAME.boss.hitStop.hurt; g.buzz(80);
     P.hp = Math.max(0, P.hp - dmg); P.inv = 0.75; P.stun = 0.3; P.act = null; { const D = Math.max(0.1, this.dist()); P.px = (push * (P.x - this.B.x)) / D; P.pz = (push * (P.z - this.B.z)) / D; }
     g.ui.float(V.clone(), { text: '', points: -dmg, kind: 'bad' }, 0);
     this.shake = 0.8; g.audio.play('step', 9); g.fx.sparkle(V, 10, 2.4);
@@ -174,7 +218,8 @@ export class BossFight {
 
   ko(won) {
     const g = this.g;
-    this.phase = 'ko'; this.t = 0; g.audio.stopMusic(1.8); this.result = { won, hp: this.P.hp, seconds: this.seconds, last: this.P.last };
+    this.phase = 'ko'; this.t = 0; g.audio.stopMusic(1.8); this.result = { won, hp: this.P.hp, seconds: this.seconds, last: this.P.last, combo: this.bestCombo };
+    this.ult = null; this._hidePots(); g.ui.flash(); document.body.classList.add('finish'); g.ui.toast('', 0); g.buzz(won ? [60, 40, 120] : 200);
     this.mark.visible = this.wave.visible = this.lane.visible = false; this.waveT = -1;
     for (const s of this.stars) { s.on = false; s.m.visible = false; }
     g.slow = 0.18; this.shake = 1.4;
@@ -186,13 +231,18 @@ export class BossFight {
   // ───────── 每影格 ─────────
   update(dt, axis, time) {
     if (this.phase === 'off') return;
+    if (this.stop > 0) { // 命中停格：只更新鏡頭震動
+      this.stop -= dt; for (const k in this.P.cd) this.P.cd[k] = Math.max(0, this.P.cd[k] - dt); this._camera(dt); return;
+    }
     this.t += dt; this.axis = axis;
+    if (this.combo && this.phase === 'fight' && (this.comboT -= dt) <= 0) { this.combo = 0; this.g.ui.hits(0); }
     const g = this.g, P = this.P, B = this.B;
     if (this.phase === 'enter') this._enter(dt);
-    else if (this.phase === 'fight') { this.seconds += dt; this._player(dt, axis); this._boss(dt); this._collide(); }
+    else if (this.phase === 'fight') { this.seconds += dt; if (this.ult) this._ult(dt); if (this.phase === 'fight') { this._player(dt, this.ult ? null : axis); if (this.phase === 'fight') this._boss(dt); this._collide(); } }
     else if (this.phase === 'ko') {
       const D = Math.max(0.1, this.dist()), f = Math.max(0, 1.5 - this.t * 2) * dt, ux = ((B.x - P.x) / D) * f, uz = ((B.z - P.z) / D) * f;
       if (this.result.won) { B.x += ux; B.z += uz; } else { P.x -= ux; P.z -= uz; }
+      B.y = damp(B.y, 0, 12, dt); P.y = damp(P.y, 0, 12, dt);
       this._collide();
       if (this.t > 2.1) { g.ui.card(null); const r = this.result; this.phase = 'wait'; g.fightDone(r); if (this.phase !== 'wait') return; }
     }
@@ -264,11 +314,12 @@ export class BossFight {
     const g = this.g, P = this.P, B = this.B, MV = GAME.boss.moves, sp = B.rage ? GAME.boss.rageSpeed : 1;
     B.flinch = Math.max(0, B.flinch - dt);
     if (B.hp > GAME.boss.rageAt) this.char.tint = damp(this.char.tint, 0, 1.5, dt);
+    if (B.stunned > 0) { B.stunned -= dt; B.move = 0; B.dizzy = true; if (B.stunned <= 0) { B.dizzy = false; B.think = 0.2; } return; }
     if (B.down > 0) { B.down -= dt; B.y = damp(B.y, 0, 12, dt); B.move = 0; if (B.down <= 0) B.think = 0.05; /* 起身立刻反擊 */ return; }
     const d = this.dist(), face = Math.atan2(P.x - B.x, P.z - B.z);
     if (!B.act) {
       B.yaw += angleDelta(B.yaw, face) * (1 - Math.exp(-7 * dt));
-      B.think -= dt * sp;
+      B.think -= (dt * sp) / this.rule.bossThink;
       const v = 1.75 * sp * (B.flinch > 0 ? 0.2 : 1);
       if (d > 1.5) { B.x += ((P.x - B.x) / d) * v * dt; B.z += ((P.z - B.z) / d) * v * dt; B.move = v; } else B.move = 0;
       if (B.think <= 0) {
@@ -423,6 +474,9 @@ export class BossFight {
       tip = k * Math.PI * 2;
       c.hips.y = -0.12; for (const [n, q] of [['L', 1], ['R', -1]]) { c.set('leg' + n, -2.0, 0, q * 0.1); c.set('shin' + n, 2.1); c.set('arm' + n, -1.3, 0, q * 0.1); c.set('fore' + n, -1.4); }
       c.set('spine', 0.5); c.set('chest', 0.4); c.set('head', 0.5); c.setFace('focus');
+    } else if (this.ult) { // 雙手高舉，指揮火鍋
+      c.set('spine', -0.12); c.set('head', -0.2); for (const [n, q] of [['L', 1], ['R', -1]]) { c.set('arm' + n, this.ult.t < 0.75 ? -2.9 : -1.7, 0, q * 0.5); c.set('fore' + n, -0.15); c.set('leg' + n, -0.1, 0, q * 0.25); }
+      c.setFace('shout');
     } else {
       this._poseStance(c, time, P, P.act);
       if (P.y > 0.02) { c.hips.y = 0; c.set('legL', -1.5, 0, 0.15); c.set('legR', -1.1, 0, -0.15); c.set('shinL', 1.7); c.set('shinR', 1.5); c.set('armL', -1.6, 0, 0.8); c.set('armR', -1.6, 0, -0.8); }
@@ -520,13 +574,14 @@ export class BossFight {
     } else {
       spot.intensity = damp(spot.intensity, 0, 4, dt);
       if (!this.roofOff) { this.roofOff = true; g.world.roof(false); }
-      const K = GAME.boss.camera, sep = this.dist(), far = B.act === 'rollout' && B.immune, w = this.phase === 'ko' ? 0.5 : far ? 0.22 : 0.4;
+      const K = GAME.boss.camera, sep = this.dist(), far = B.act === 'rollout' && B.immune, w = this.phase === 'ko' ? (this.result.won ? 0.7 : 0.3) : far ? 0.22 : 0.4;
       L.set(lerp(P.x, B.x, w), 0.75, lerp(P.z, B.z, w));
       this._look ??= L.clone(); this._look.lerp(L, 1 - Math.exp(-7 * dt));
-      const want = (K.distance + clamp(sep - 3, 0, 5) * 0.75) * (tall ? 1.22 : 1) * (this.phase === 'ko' ? 0.72 : 1);
-      this._d = damp(this._d ?? want, want, 4, dt);
-      const ct = Math.cos(this.tilt);
-      UP.set(this._look.x + Math.sin(this.yaw) * ct * this._d, 0.75 + Math.sin(this.tilt) * this._d, this._look.z + Math.cos(this.yaw) * ct * this._d);
+      const fin = this.phase === 'ko' ? smooth(this.t / 0.5) * (1 - smooth((this.t - 1.5) / 0.6)) : 0; // 終結特寫：拉近並壓低
+      const want = (this.ult ? 1.12 : 1) * lerp(1, 0.66, fin) * (K.distance + clamp(sep - 3, 0, 5) * 0.75) * (tall ? 1.22 : 1);
+      this._d = damp(this._d ?? want, want, this.phase === 'ko' ? 9 : 4, dt);
+      const tilt = lerp(this.tilt, 0.6, fin), ct = Math.cos(tilt);
+      UP.set(this._look.x + Math.sin(this.yaw) * ct * this._d, 0.75 + Math.sin(tilt) * this._d, this._look.z + Math.cos(this.yaw) * ct * this._d);
       // 從登場特寫滑到俯視
       this._pos ??= cam.position.clone();
       const k = this.t < FIGHT_AT + 0.4 && this.phase === 'enter' ? 1 - Math.exp(-6 * dt) : 1 - Math.exp(-22 * dt);

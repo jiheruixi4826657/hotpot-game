@@ -160,6 +160,11 @@ export const LOOKS = {
   player: { skin: S1, shirt: '#ffc531', pants: '#5a3a34', hair: '#4a2a20', style: 'spiky', apron: '#22356b', accent: '#22356b', blush: '#ff9c86', shoes: '#e8402f', extras: ['apron', 'headband'] },
   boss: { skin: RED, shirt: '#6a2c9c', pants: '#221c2c', hair: '#f0b429', browColor: '#5a2a0a', style: 'slick', brow: 0.028, belly: 1.42, longSleeve: true, glove: '#ffc531', accent: '#ffc531', shoes: '#2a1714', extras: ['cape', 'chain', 'dots', 'crown', 'stache'], nose: '#e8664c' },
   chef: { skin: S2, shirt: '#ffffff', pants: '#34405c', hair: '#2b2020', style: 'short', longSleeve: true, belly: 1.15, accent: '#e23b2e', extras: ['chef', 'stache', 'scarf'] },
+  helpers: {
+    runner: { skin: S1, shirt: '#59b2ea', pants: '#3a3f55', hair: '#2b1d1a', style: 'spiky', apron: '#22356b', accent: '#22356b', band: '#59b2ea', blush: '#ff9c86', extras: ['apron', 'headband'] },
+    cleaner: { skin: S2, shirt: '#63c08a', pants: '#4a4a55', hair: '#8b8580', style: 'curly', apron: '#f4efe6', accent: '#e0568c', blush: '#ff8f7e', extras: ['apron', 'glasses'] },
+    host: { skin: S1, shirt: '#ff8fb1', pants: '#2f3650', hair: '#4a2a20', style: 'bun', accent: '#ffc531', blush: '#ff8f9a', longSleeve: true, extras: ['scarf', 'flower'] },
+  },
   normal: [
     { skin: S1, shirt: '#4d8fd6', pants: '#3c4763', hair: '#4a2f25', style: 'short', accent: '#fff3e0', extras: ['stripes'] },
     { skin: S2, shirt: '#3aa28d', pants: '#5a4638', hair: '#241b1d', style: 'bob', accent: '#2a1714', extras: ['glasses'] },

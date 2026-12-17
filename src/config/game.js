@@ -22,6 +22,13 @@ export const GAME = {
     },
   },
 
+  /** 難度選擇：倍率會乘在下面的難度階段與超級奧客上；reward 是評比與魔王獎金倍率 */
+  modes: {
+    easy: { name: '輕鬆', sweep: 1.18, zone: 1.2, patience: 8, respawn: 1.25, hazards: -1, bossDamage: 0.6, bossThink: 1.4, reward: 0.7 },
+    normal: { name: '普通', sweep: 1, zone: 1, patience: 0, respawn: 1, hazards: 0, bossDamage: 1, bossThink: 1, reward: 1 },
+    hell: { name: '地獄', sweep: 0.86, zone: 0.86, patience: -6, respawn: 0.8, hazards: 1, bossDamage: 1.3, bossThink: 0.75, reward: 1.6 },
+  },
+
   /**
    * 難度階段：本局分數到達 at 就升級，之後不會降回來。
    * sweep 滑軌時間倍率（越小越快）、zone 紅區寬度倍率、patienceLoss 耐心減少秒數、
@@ -53,6 +60,10 @@ export const GAME = {
       punch: { seconds: 0.3, hit: 0.14, damage: 2, range: 1.8, cd: 1 },
       roll: { seconds: 0.42, distance: 2.3, cd: 1.1 },
     },
+    /** 怒氣集滿可放「全店火鍋齊發」：每桌飛出一鍋，potDamage 是每鍋傷害 */
+    rage: { punch: 3, kick: 6, soup: 9, dodge: 4, hurtPerHp: 0.35, potDamage: 3 },
+    comboSeconds: 3,          // 幾秒內沒有再命中，連擊就中斷
+    hitStop: { punch: 0.05, kick: 0.08, soup: 0.12, hurt: 0.08 }, // 命中瞬間停格秒數
     moves: {
       slap: { wind: 0.42, recover: 0.4, damage: 10, range: 1.95, line: '吃我一巴掌！' },
       stars: { wind: 0.5, recover: 0.4, damage: 8, speed: 6.2, count: 3, gap: 0.22, line: '一星！一星！再一星！' },

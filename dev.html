@@ -39,10 +39,12 @@
 
 <section id="fight" hidden>
   <header>
-    <div class="hp"><b>店員</b><div class="meter"><i id="hp-p"></i></div><span id="hp-p-n">100</span></div>
+    <div class="hp"><b>店員</b><div class="meter"><i id="hp-p"></i></div><span id="hp-p-n">100</span><div class="meter rage"><i id="rage"></i></div></div>
     <em id="fight-mode"></em>
     <div class="hp right"><b>超級奧客</b><div class="meter"><i id="hp-b"></i></div><span id="hp-b-n">100</span></div>
   </header>
+  <div id="hits" hidden><b id="hits-n"></b>HIT</div>
+  <button id="btn-ult"><b>全店火鍋齊發</b><kbd>Q</kbd></button>
   <div id="moves">
     <button data-move="punch"><b>正拳</b><kbd>左鍵／J</kbd></button>
     <button data-move="kick"><b>掃腿</b><kbd>右鍵／K</kbd></button>
@@ -62,6 +64,7 @@
 <div id="notes">
   <div id="toast" role="status" hidden></div>
   <div id="burst" hidden></div>
+  <div id="flash"></div>
   <div id="unlock" role="status" hidden></div>
   <div id="card" hidden><b id="card-title"></b><span id="card-sub"></span></div>
   <p id="skip"><span class="pc">點一下略過</span><span class="mob">點畫面略過</span></p>
@@ -86,16 +89,17 @@
       <li data-type="nice"><b>好客人</b><span>上餐 +12</span><span>翻倒 −1</span></li>
       <li data-type="nasty"><b>奧客</b><span>上餐 +2</span><span class="hot">翻倒 +10</span></li>
     </ul>
-    <p class="rule">每桌最多等 30 秒：一般客人會變奧客並扣 10 分，好客人會變一般客人。分數越高，難度越高。</p>
-    <p class="pc">端鍋走到客人桌邊按左鍵，滑軌上的方塊進紅區時再按一次。送完一桌賺 1～2 元，滿 200 分後，超級奧客會來踢館！</p>
-    <p class="mob">左邊拖曳走路，推到底是奔跑；右邊滑動轉視角。走到客人桌邊按「上餐」，方塊進紅區時再點一下。送完一桌賺 1～2 元，滿 200 分後，超級奧客會來踢館！</p>
+    <div id="modes" role="group" aria-label="難度"><button data-mode="easy">輕鬆<small>獎金 ×0.7</small></button><button data-mode="normal">普通<small>獎金 ×1</small></button><button data-mode="hell">地獄<small>獎金 ×1.6</small></button></div>
+    <p class="rule">等太久會變臉：一般客人變奧客並扣 10 分，好客人變一般客人。</p>
+    <p class="pc">端鍋到桌邊按左鍵，方塊進紅區時再按一次。滿 200 分，超級奧客會來踢館！</p>
+    <p class="mob">左邊拖曳走路，右邊滑動轉視角。到桌邊按「上餐」，方塊進紅區再點一下。滿 200 分，超級奧客會來踢館！</p>
     <p class="keys pc"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>移動 <kbd>Shift</kbd>奔跑 <kbd>空白</kbd>跳 <kbd class="mouse look"></kbd>轉視角 <kbd class="mouse"></kbd>上餐</p>
   </div>
   <div class="actions">
     <button id="btn-start" class="go">開始上班</button>
     <button id="btn-talents" class="alt">天賦樹<small id="menu-money">0 元</small></button>
   </div>
-  <div class="extras"><button id="btn-shop">造型<span class="l">商店</span></button><button id="btn-titles">稱號<span class="l">收藏</span></button><button id="btn-practice">挑戰<span class="l">超級</span>奧客</button><button id="btn-settings">設定</button></div>
+  <div class="extras"><button id="btn-shop">商店</button><button id="btn-titles">收藏</button><button id="btn-practice">挑戰<span class="l">超級</span>奧客</button><button id="btn-settings">設定</button></div>
 </main>
 
 <section id="pause" class="center" hidden>
@@ -105,6 +109,7 @@
     <label>視角靈敏度<input id="opt-sens" type="range" min="0.3" max="2.5" step="0.1"></label>
     <label>音效<span><input id="opt-vol" type="range" min="0" max="1" step="0.05"><output id="opt-vol-n"></output></span></label>
     <label>背景音樂<span><input id="opt-music" type="range" min="0" max="2" step="0.1"><output id="opt-music-n"></output></span></label>
+    <label class="mob-flex">手機震動<select id="opt-buzz"><option value="on">開啟</option><option value="off">關閉</option></select></label>
     <label>顯示 FPS<select id="opt-fps"><option value="off">關閉</option><option value="on">開啟</option></select></label>
     <button id="btn-resume" class="go">回去上班</button>
     <button id="btn-quit" class="plain">回到開始畫面</button>
@@ -127,16 +132,18 @@
 
 <section id="shop" class="side" hidden>
   <div class="slip">
-    <h2>造型商店<small><b id="shop-money">0</b> 元</small></h2>
+    <h2>商店<small><b id="shop-money">0</b> 元</small></h2>
+    <div id="shop-groups"></div>
     <div id="shop-tabs"></div>
     <div id="shop-items"></div>
+    <p id="shop-note"></p>
     <button id="shop-buy" class="go"></button>
   </div>
   <button id="shop-back" class="alt">返回</button>
 </section>
 
 <section id="titles" hidden>
-  <div class="tl-head"><h2>稱號收藏</h2><p id="titles-count"></p><button id="titles-back" class="alt">返回</button></div>
+  <div class="tl-head"><h2>收藏</h2><div id="col-tabs"><button data-tab="titles">稱號</button><button data-tab="regulars">熟客</button></div><p id="titles-count"></p><button id="titles-back" class="alt">返回</button></div>
   <div id="titles-list"></div>
 </section>
 

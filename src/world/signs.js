@@ -46,6 +46,24 @@ export const floorTexture = repeat => canvasTexture(1024, 1024, (g, w, h) => {
   }
 }, repeat);
 
+/** 復古格子磚 */
+export const checkerTexture = repeat => canvasTexture(512, 512, (g, w) => {
+  const s = w / 4;
+  for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { g.fillStyle = (x + y) % 2 ? '#d98e74' : '#f6ead6'; g.fillRect(x * s, y * s, s, s); g.strokeStyle = 'rgba(120,80,60,.35)'; g.lineWidth = 3; g.strokeRect(x * s, y * s, s, s); }
+}, repeat);
+
+/** 金紋大理石 */
+export const marbleTexture = repeat => canvasTexture(1024, 1024, (g, w) => {
+  g.fillStyle = '#eee8dd'; g.fillRect(0, 0, w, w);
+  const r = rng(42);
+  for (let i = 0; i < 46; i++) {
+    g.strokeStyle = i % 5 ? `rgba(150,142,134,${0.08 + r() * 0.2})` : 'rgba(205,160,70,.55)'; g.lineWidth = i % 5 ? 2 + r() * 7 : 2 + r() * 2;
+    let x = r() * w, y = r() * w; g.beginPath(); g.moveTo(x, y);
+    for (let k = 0; k < 6; k++) { x += r() * 190 - 60; y += r() * 190 - 60; g.lineTo(x, y); } g.stroke();
+  }
+  g.strokeStyle = 'rgba(190,150,80,.7)'; g.lineWidth = 5; for (const k of [0, 512]) { g.strokeRect(k, 0, 512, 512); g.strokeRect(k, 512, 512, 512); }
+}, repeat);
+
 /** 淺色木紋：桌面與腰板 */
 export const woodTexture = () => canvasTexture(512, 512, (g, w, h) => {
   const r = rng(31);
@@ -58,8 +76,9 @@ export const woodTexture = () => canvasTexture(512, 512, (g, w, h) => {
 }, [1, 1]);
 
 /** 鼠尾草綠牆，上緣有嵌燈打下來的暖光 */
-export const wallTexture = (len, lamps) => canvasTexture(1024, 256, (g, w, h) => {
-  g.fillStyle = '#bccba6'; g.fillRect(0, 0, w, h);
+export const wallTexture = (len, lamps, base = '#bccba6', stars = false) => canvasTexture(1024, 256, (g, w, h) => {
+  g.fillStyle = base; g.fillRect(0, 0, w, h);
+  if (stars) { const r = rng(21); for (let i = 0; i < 150; i++) { g.globalAlpha = 0.35 + r() * 0.65; circle(g, r() * w, r() * h, 0.8 + r() * 2.4, i % 6 ? '#fff6d0' : '#ffd257'); } g.globalAlpha = 1; }
   const step = w / lamps;
   for (let i = 0; i < lamps; i++) {
     const x = (i + 0.5) * step, s = g.createRadialGradient(x, -30, 0, x, -30, h * 0.95);

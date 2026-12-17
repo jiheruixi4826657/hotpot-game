@@ -103,15 +103,18 @@ export class Input {
 
   async lock() {
     if (this.locked || this.touch) return;
+    this._want = true;
     try {
       if (!this.canvas.requestPointerLock) throw new Error('unsupported');
       await this.canvas.requestPointerLock();
+      if (!this._want) this.unlock(); // 等待期間已回到選單
     } catch {
       this.lockFailed = true; // 例如剛按 Esc 後的冷卻時間，或在受限的內嵌頁框中
     }
   }
 
   unlock() {
+    this._want = false;
     if (document.pointerLockElement) { this._releasing = true; document.exitPointerLock(); }
   }
 
