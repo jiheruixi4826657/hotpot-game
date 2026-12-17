@@ -99,10 +99,10 @@ export function buildLook(L) {
   const A = L.accent || '#ffc531';
   for (const x of L.extras || []) switch (x) {
     case 'headband': // 毛巾頭帶，右側打結
-      add(ring(0.253, 0.03, 34), '#ffffff', H, [0, 1.515, 0.004], [1.4, 0, 0], [1, 1, 1.5]);
+      add(ring(0.253, 0.03, 34), L.band || '#ffffff', H, [0, 1.515, 0.004], [1.4, 0, 0], [1, 1, 1.5]);
       for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.28; add(ball(0.02, 8, 6), A, H, [Math.sin(a) * 0.277, 1.515 + Math.cos(a) * 0.044, Math.cos(a) * 0.277]); }
-      add(ball(0.045), '#ffffff', H, [-0.2, 1.53, 0.2]);
-      for (const r of [0.5, 1.5]) add(pill(0.028, 0.08), '#ffffff', H, [-0.25 - r * 0.012, 1.53 + (r - 1) * 0.09, 0.225], [0, 0, r], [1, 1, 0.6]);
+      add(ball(0.045), L.band || '#ffffff', H, [-0.2, 1.53, 0.2]);
+      for (const r of [0.5, 1.5]) add(pill(0.028, 0.08), L.band || '#ffffff', H, [-0.25 - r * 0.012, 1.53 + (r - 1) * 0.09, 0.225], [0, 0, r], [1, 1, 0.6]);
       break;
     case 'apron':
       add(new THREE.CylinderGeometry(0.2, 0.225, 0.36, 20, 3, true, -1.15, 2.3), L.apron, TORSO, [0, 0.69, 0.012], [0, 0, 0], [1.06, 1, 0.92]);
@@ -111,6 +111,23 @@ export function buildLook(L) {
       add(cyl(0.052, 0.052, 0.02, 20), '#e8402f', TORSO, [0, 0.965, 0.19], [Math.PI / 2, 0, 0]);
       add(box(0.15, 0.085, 0.02, 0.008), '#fff3e0', TORSO, [0, 0.69, 0.212], [0.07, 0, 0]);
       for (const s of [1, -1]) add(pill(0.04, 0.09), '#fff3e0', TORSO, [s * 0.06, 0.83, -0.2], [0, 0, s * 1.1], [1, 1, 0.4]);
+      break;
+    case 'catears':
+      for (const s of [1, -1]) add(new THREE.ConeGeometry(0.085, 0.16, 4), L.band || '#ff9fb5', H, [s * 0.15, 1.66, 0.02], [0, 0.78, -s * 0.3]), add(new THREE.ConeGeometry(0.05, 0.1, 4), '#ffffff', H, [s * 0.15, 1.655, 0.052], [0.1, 0.78, -s * 0.3]);
+      break;
+    case 'chili':
+      add(new THREE.SphereGeometry(0.285, 26, 14, 0, 6.2832, 0, Math.PI * 0.5), '#e3261b', H, [0, 1.42, -0.01], [-0.1, 0, 0]);
+      add(new THREE.ConeGeometry(0.235, 0.42, 22), '#e3261b', H, [0, 1.78, -0.04], [-0.22, 0, 0]); add(ball(0.06), '#e3261b', H, [0, 1.97, -0.09]);
+      for (let i = 0; i < 5; i++) { const a = i * 1.257; add(ball(0.08, 10, 8), '#4f9a3c', H, [Math.sin(a) * 0.1, 1.97, Math.cos(a) * 0.1 - 0.09], [0, a, 0], [0.5, 0.35, 1.1]); }
+      add(pill(0.022, 0.12), '#4f9a3c', H, [0, 2.06, -0.12], [-0.5, 0, 0]);
+      break;
+    case 'crown':
+      add(cyl(0.21, 0.19, 0.1, 24, true), '#ffc531', H, [0, 1.63, -0.01]); add(ring(0.2, 0.018, 26), '#ffe27a', H, [0, 1.585, -0.01], [Math.PI / 2, 0, 0]);
+      for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.283; add(new THREE.ConeGeometry(0.045, 0.14, 8), '#ffc531', H, [Math.sin(a) * 0.2, 1.73, Math.cos(a) * 0.2 - 0.01]); add(ball(0.02, 8, 6), i % 2 ? '#e3261b' : '#4a86e0', H, [Math.sin(a) * 0.212, 1.63, Math.cos(a) * 0.212 - 0.01]); }
+      break;
+    case 'cape':
+      add(new THREE.CylinderGeometry(0.2, 0.36, 0.86, 18, 4, true, Math.PI - 1.15, 2.3), '#8f1029', TORSO, [0, 0.66, -0.05]);
+      add(ring(0.14, 0.05, 22), '#fff3e0', 'chest', [0, 1.12, -0.01], [Math.PI / 2, 0, 0], [1.2, 1, 1]);
       break;
     case 'glasses': for (const s of [1, -1]) add(ring(0.062, 0.009, 22), A, H, [s * 0.088, 1.39, 0.236], [0, s * 0.25, 0]); add(pill(0.007, 0.04, 6), A, H, [0, 1.395, 0.25], [0, 0, 1.57]); break;
     case 'shades': for (const s of [1, -1]) add(box(0.135, 0.085, 0.03, 0.014), '#191216', H, [s * 0.08, 1.4, 0.23], [0, s * 0.28, 0]); add(box(0.05, 0.018, 0.02, 0.006), '#ffc531', H, [0, 1.42, 0.25]); break;
@@ -130,8 +147,18 @@ export function buildLook(L) {
 
 const S1 = '#ffd2a8', S2 = '#f2b98a', S3 = '#d99a6c', RED = '#f58f70';
 
+/** 把已裝備的造型套到店員外觀 */
+export function playerLook(parts = []) {
+  const L = { ...LOOKS.player };
+  let head = ['headband'], more = [];
+  for (const p of parts) { const { head: h, more: m, ...rest } = p; Object.assign(L, rest); if (h) head = h; if (m) more = m; }
+  L.extras = ['apron', ...head, ...more];
+  return L;
+}
+
 export const LOOKS = {
   player: { skin: S1, shirt: '#ffc531', pants: '#5a3a34', hair: '#4a2a20', style: 'spiky', apron: '#22356b', accent: '#22356b', blush: '#ff9c86', shoes: '#e8402f', extras: ['apron', 'headband'] },
+  boss: { skin: RED, shirt: '#6a2c9c', pants: '#221c2c', hair: '#f0b429', browColor: '#5a2a0a', style: 'slick', brow: 0.028, belly: 1.42, longSleeve: true, glove: '#ffc531', accent: '#ffc531', shoes: '#2a1714', extras: ['cape', 'chain', 'dots', 'crown', 'stache'], nose: '#e8664c' },
   chef: { skin: S2, shirt: '#ffffff', pants: '#34405c', hair: '#2b2020', style: 'short', longSleeve: true, belly: 1.15, accent: '#e23b2e', extras: ['chef', 'stache', 'scarf'] },
   normal: [
     { skin: S1, shirt: '#4d8fd6', pants: '#3c4763', hair: '#4a2f25', style: 'short', accent: '#fff3e0', extras: ['stripes'] },

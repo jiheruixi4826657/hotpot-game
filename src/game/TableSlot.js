@@ -58,7 +58,7 @@ export class TableSlot {
     this.seats.forEach(c => c.leave());
     this.pot.group.visible = false;
     this.icon.visible = this.ring.group.visible = false;
-    this.waited = 0;
+    this.waited = 0; this.vip = false;
     this.flight = null; this.state = 'empty'; this.timer = 0;
   }
 
@@ -79,7 +79,7 @@ export class TableSlot {
   }
 
   /** 剩餘耐心 0～1；不會變臉的客人為 null */
-  get patience() { return GAME.patience.turns[this.type] && !(this.type === 'nice' && this.rules.niceCalm) ? Math.max(0, 1 - this.waited / this.limit) : null; }
+  get patience() { return GAME.patience.turns[this.type] && !this.vip && !(this.type === 'nice' && this.rules.niceCalm) ? Math.max(0, 1 - this.waited / this.limit) : null; }
 
   /** 等太久：原地換成另一種客人，重新計時 */
   turnInto(type) {
@@ -94,6 +94,11 @@ export class TableSlot {
 
   /** 安撫：恢復幾秒耐心 */
   soothe(sec) { if (this.waiting && this.patience !== null) { this.waited = Math.max(0, this.waited - sec); this.warned = false; } }
+
+  /** 突發事件：美食部落客 */
+  makeVip() { this.arrive('nice'); this.vip = true; this.icon.geometry = this.iconGeos.vip; }
+  /** 立刻離席（事件結束） */
+  dismiss() { if (this.waiting) { this.state = 'leaving'; this.timer = 0.35; } }
 
   setScale(s) { for (const c of this.seats) c.group.scale.setScalar(s); }
   mood(m) { this.guests.forEach(c => c.setMood(m)); }
@@ -112,6 +117,11 @@ export class TableSlot {
   }
 
   update(dt, time, player, camYaw, active, cam, ticking) {
+    if (this.freeze) { // 對打時當觀眾
+      for (const c of this.seats) c.update(dt, player);
+      this.icon.visible = this.ring.group.visible = false;
+      return;
+    }
     this.timer += this.state === 'arriving' ? dt : -dt;
     switch (this.state) {
       case 'empty': if (this.timer <= 0) this.arrive(); break;

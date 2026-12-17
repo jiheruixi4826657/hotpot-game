@@ -23,11 +23,12 @@ export function buildRestaurant(scene, assets) {
   const col = new CollisionWorld(R);
   const matte = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.66 });
   const S = new Batch(), N = new Batch(), G = new Batch(), Z = new Batch(); // 投影／不投影／發光／玻璃
-  const woodList = [], propList = [];
+  const woodList = [], propList = [], basics = [];
 
   const plane = (w, h, map, pos, ry = 0, { basic = false, transparent = false } = {}) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), basic ? new THREE.MeshBasicMaterial({ map, transparent }) : new THREE.MeshStandardMaterial({ map, roughness: 0.8, transparent }));
     m.position.set(...pos); m.rotation.y = ry; m.receiveShadow = !basic;
+    if (basic) basics.push(m.material);
     scene.add(m);
     return m;
   };
@@ -66,18 +67,19 @@ export function buildRestaurant(scene, assets) {
 
   // ── 天花板：奶油色邊框＋嵌燈，中央黑色挑空 ──
   const in0 = 2.9, top = 4.35, wells = [[-5.1, 0.2], [1.2, 6.5]];
-  for (const s of [1, -1]) G.add(new THREE.PlaneGeometry(R.maxX - in0, D), C.cream, [s * (in0 + R.maxX) / 2, H, cz], [Math.PI / 2, 0, 0]);
-  for (const [a, b] of [[R.minZ, wells[0][0]], [wells[0][1], wells[1][0]], [wells[1][1], R.maxZ]]) G.add(new THREE.PlaneGeometry(in0 * 2, b - a), C.cream, [0, H, (a + b) / 2], [Math.PI / 2, 0, 0]);
+  const RG = new Batch(), RN = new Batch(); // 天花板自成一組，俯視對打時可以隱藏
+  for (const s of [1, -1]) RG.add(new THREE.PlaneGeometry(R.maxX - in0, D), C.cream, [s * (in0 + R.maxX) / 2, H, cz], [Math.PI / 2, 0, 0]);
+  for (const [a, b] of [[R.minZ, wells[0][0]], [wells[0][1], wells[1][0]], [wells[1][1], R.maxZ]]) RG.add(new THREE.PlaneGeometry(in0 * 2, b - a), C.cream, [0, H, (a + b) / 2], [Math.PI / 2, 0, 0]);
   for (const [a, b] of wells) {
     const m = (a + b) / 2, l = b - a, hh = top - H;
-    for (const s of [1, -1]) { G.add(new THREE.PlaneGeometry(l, 0.32), C.cream, [s * in0, H + 0.16, m], [0, -s * Math.PI / 2, 0]); N.add(new THREE.PlaneGeometry(l, hh), C.dark, [s * (in0 + 0.01), H + hh / 2, m], [0, -s * Math.PI / 2, 0]); }
-    G.add(new THREE.PlaneGeometry(in0 * 2, 0.32), C.cream, [0, H + 0.16, a], [0, 0, 0]).add(new THREE.PlaneGeometry(in0 * 2, 0.32), C.cream, [0, H + 0.16, b], [0, Math.PI, 0]);
-    N.add(new THREE.PlaneGeometry(in0 * 2, hh), C.dark, [0, H + hh / 2, a - 0.01]).add(new THREE.PlaneGeometry(in0 * 2, hh), C.dark, [0, H + hh / 2, b + 0.01], [0, Math.PI, 0]);
-    N.add(new THREE.PlaneGeometry(in0 * 2, l), C.dark, [0, top, m], [Math.PI / 2, 0, 0]);
-    N.add(box(1.9, 0.26, 0.75, 0.04), '#3a3942', [0, top - 0.25, m]).add(box(1.6, 0.03, 0.1, 0), '#0e0e12', [0, top - 0.39, m + 0.22]);
-    for (const x of [-2, 2]) { N.add(cyl(0.07, 0.07, l, 10), '#2f2e37', [x, top - 0.2, m], [Math.PI / 2, 0, 0]); G.add(box(0.07, 0.03, 1.5, 0), '#dfe9ff', [x * 0.72, top - 0.32, m]); }
+    for (const s of [1, -1]) { RG.add(new THREE.PlaneGeometry(l, 0.32), C.cream, [s * in0, H + 0.16, m], [0, -s * Math.PI / 2, 0]); RN.add(new THREE.PlaneGeometry(l, hh), C.dark, [s * (in0 + 0.01), H + hh / 2, m], [0, -s * Math.PI / 2, 0]); }
+    RG.add(new THREE.PlaneGeometry(in0 * 2, 0.32), C.cream, [0, H + 0.16, a], [0, 0, 0]).add(new THREE.PlaneGeometry(in0 * 2, 0.32), C.cream, [0, H + 0.16, b], [0, Math.PI, 0]);
+    RN.add(new THREE.PlaneGeometry(in0 * 2, hh), C.dark, [0, H + hh / 2, a - 0.01]).add(new THREE.PlaneGeometry(in0 * 2, hh), C.dark, [0, H + hh / 2, b + 0.01], [0, Math.PI, 0]);
+    RN.add(new THREE.PlaneGeometry(in0 * 2, l), C.dark, [0, top, m], [Math.PI / 2, 0, 0]);
+    RN.add(box(1.9, 0.26, 0.75, 0.04), '#3a3942', [0, top - 0.25, m]).add(box(1.6, 0.03, 0.1, 0), '#0e0e12', [0, top - 0.39, m + 0.22]);
+    for (const x of [-2, 2]) { RN.add(cyl(0.07, 0.07, l, 10), '#2f2e37', [x, top - 0.2, m], [Math.PI / 2, 0, 0]); RG.add(box(0.07, 0.03, 1.5, 0), '#dfe9ff', [x * 0.72, top - 0.32, m]); }
   }
-  const lamp = (x, z) => { G.add(cyl(0.12, 0.12, 0.02, 22), '#fff6d8', [x, H - 0.012, z]); N.add(ring(0.135, 0.018, 24), '#ffffff', [x, H - 0.01, z], [Math.PI / 2, 0, 0]); };
+  const lamp = (x, z) => { RG.add(cyl(0.12, 0.12, 0.02, 22), '#fff6d8', [x, H - 0.012, z]); RN.add(ring(0.135, 0.018, 24), '#ffffff', [x, H - 0.01, z], [Math.PI / 2, 0, 0]); };
   for (let i = 0; i < 9; i++) for (const s of [1, -1]) lamp(s * 4.55, R.minZ + (i + 0.5) * (D / 9));
   for (const x of [-2, 0, 2]) { lamp(x, -6.4); lamp(x, -8.4); }
 
@@ -234,6 +236,8 @@ export function buildRestaurant(scene, assets) {
   const lamps = G.mesh(new THREE.MeshBasicMaterial({ vertexColors: true }), { cast: false, receive: false });
   const glass = Z.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.42, roughness: 0.35, depthWrite: false }), { cast: false, receive: false });
   glass.renderOrder = 3;
+  const roof = [RG.mesh(lamps.material, { cast: false, receive: false }), RN.mesh(matte, { cast: false })];
+  scene.add(...roof);
   const woodMap = T.woodTexture(); woodMap.wrapS = woodMap.wrapT = THREE.RepeatWrapping;
   const woodMesh = new THREE.Mesh(mergeGeometries(woodList), new THREE.MeshStandardMaterial({ map: woodMap, roughness: 0.55 }));
   const propMesh = new THREE.Mesh(mergeGeometries(propList), new THREE.MeshStandardMaterial({ map: T.tabletopTexture(), roughness: 0.5 }));
@@ -242,7 +246,9 @@ export function buildRestaurant(scene, assets) {
   for (const m of [floor, solid, shell, lamps, glass, woodMesh, propMesh]) { scene.add(m); m.matrixAutoUpdate = false; m.updateMatrix(); }
 
   // ── 燈光 ──
-  scene.add(new THREE.HemisphereLight('#fffaf0', '#d9b79c', 2.0));
+  const hemi = new THREE.HemisphereLight('#fffaf0', '#d9b79c', 2.0);
+  const spot = new THREE.PointLight('#ffd9a0', 0, 7, 1.4); // 停電時店員的手電筒、魔王登場的紅光
+  scene.add(hemi, spot);
   const sun = new THREE.DirectionalLight('#fff0cf', 2.1);
   sun.position.set(3.2, 13, 6.5); sun.target.position.set(0, 0, cz);
   const sc = sun.shadow.camera;
@@ -252,7 +258,14 @@ export function buildRestaurant(scene, assets) {
   scene.add(sun, sun.target);
 
   return {
-    collision: col, sun,
+    collision: col, sun, spot,
+    /** 顯示或隱藏天花板 */
+    roof(on) { for (const m of roof) m.visible = on; },
+    /** k：1 正常、0 全暗 */
+    light(k) {
+      sun.intensity = 2.1 * (0.06 + 0.94 * k); hemi.intensity = 2 * (0.13 + 0.87 * k); scene.environmentIntensity = 0.32 * (0.15 + 0.85 * k);
+      lamps.material.color.setScalar(0.1 + 0.9 * k); for (const b of basics) b.color.setScalar(0.22 + 0.78 * k);
+    },
     steamPoints: [[1.95, 1.15, -9.2], [1.3, 1.35, -9.2], [-4.4, 1.15, -9.3]],
     update(t) { noren.forEach((m, i) => { m.rotation.x = Math.sin(t * 1.3 + i * 0.7) * 0.05; }); },
   };

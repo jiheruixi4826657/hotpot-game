@@ -35,6 +35,35 @@ export const GAME = {
     { at: 160, name: '打烊前地獄', sweep: 0.72, zone: 0.78, patienceLoss: 10, respawn: 0.6, hazards: 5 },
   ],
 
+  /**
+   * 超級奧客對打。player 的 seconds 是動作時間、hit 是命中時機、cd 是冷卻秒數；
+   * boss 各招：wind 蓄力、recover 收招破綻。HP 低於 rageAt 進入暴怒，出招變快並解鎖咆哮。
+   */
+  boss: {
+    enabled: true, hp: 100, reward: 20, rageAt: 50, rageSpeed: 1.2,
+    think: [0.3, 0.75], rageThink: [0.12, 0.45], // 兩招之間的停頓秒數
+
+    /** 俯視鏡頭：tilt 俯角（弧度）、distance 基本距離 */
+    camera: { tilt: 0.92, distance: 7.6, tiltRange: [0.7, 1.25] },
+    radius: 0.5, crashStun: 1.3, // 衝撞撞到桌椅或牆的暈眩秒數
+    player: {
+      hp: 100, speed: 3.3,
+      soup: { seconds: 0.3, hit: 0.28, damage: 10, range: 3.1, cd: 5 },
+      kick: { seconds: 0.3, hit: 0.15, damage: 5, range: 1.95, cd: 2, down: 1 },
+      punch: { seconds: 0.3, hit: 0.14, damage: 2, range: 1.8, cd: 1 },
+      roll: { seconds: 0.42, distance: 2.3, cd: 1.1 },
+    },
+    moves: {
+      slap: { wind: 0.42, recover: 0.4, damage: 10, range: 1.95, line: '吃我一巴掌！' },
+      stars: { wind: 0.5, recover: 0.4, damage: 8, speed: 6.2, count: 3, gap: 0.22, line: '一星！一星！再一星！' },
+      flop: { wind: 0.55, air: 0.6, recover: 0.95, damage: 22, range: 1.4, line: '我要坐爆這家店！' },
+      charge: { wind: 0.55, run: 0.6, recover: 0.75, damage: 15, speed: 7, range: 1.05, line: '讓開讓開讓開！' },
+      /** 滾地掃店：跳到店的一端躺下，滾過整條走道。只能跳躍閃避；HP 降到 at 時必定使出 */
+      rollout: { hop: 0.6, wind: 0.75, recover: 1.5, damage: 18, speed: 7, ends: [-7.6, 6.2], x: 0.5, half: 0.55, clear: 0.42, at: [78, 38], line: '我滾～給你看！！' },
+      roar: { wind: 0.7, recover: 0.5, damage: 12, range: 3.5, line: '叫！店！長！出！來！' },
+    },
+  },
+
   /** 走道水漬：踩到打滑，跳過去沒事 */
   hazards: { max: 5, radius: 0.55, x: [-2.2, 2.6], z: [-5.4, 5.4], life: [12, 20], slipSeconds: 1.1, slipSpeed: 0.35 },
 

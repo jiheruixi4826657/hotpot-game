@@ -32,6 +32,7 @@ export class Input {
     on(window, 'keydown', e => {
       if (e.code === 'Escape' && !e.repeat) this.onEscape?.();
       if (e.code === 'Space' && !e.repeat && !/INPUT|BUTTON|SELECT/.test(e.target.tagName)) this.onJump?.();
+      if (!e.repeat) this.onKey?.(e.code);
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       this.keys.add(e.code);
       if (/^(Key[WASD]|Arrow|Space)/.test(e.code) && !/INPUT|BUTTON|SELECT/.test(e.target.tagName)) e.preventDefault();
@@ -40,7 +41,7 @@ export class Input {
     on(window, 'blur', () => { this.keys.clear(); this.edge = 0; if (!this.touch) this.onLockLost?.('blur'); });
     on(document, 'visibilitychange', () => { if (document.hidden) { this.keys.clear(); this.releaseTouch(); this.onLockLost?.('blur'); } });
     on(canvas, 'contextmenu', e => e.preventDefault());
-    on(canvas, 'mousedown', e => { if (e.button === 0) this.onClick?.(); });
+    on(canvas, 'mousedown', e => { if (e.button === 0) this.onClick?.(); else if (e.button === 2) this.onAltClick?.(); });
     on(window, 'mousemove', e => {
       // 個別瀏覽器在鎖定瞬間會送出異常大的位移，直接忽略
       if (Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return;

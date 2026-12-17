@@ -3,7 +3,7 @@ import { BRANCHES, LINKS, NODES } from '../config/talents.js';
 const $ = id => document.getElementById(id);
 const NS = 'http://www.w3.org/2000/svg';
 const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent?.append(e); return e; };
-const RAD = [128, 222, 222, 314, 408], SPREAD = [0, -17, 17, 0, 0], SIZE = [35, 35, 35, 41, 50];
+const RAD = [128, 222, 222, 314, 408], SPREAD = [0, -14, 14, 0, 0], STEP = 360 / BRANCHES.length, SIZE = [35, 35, 35, 41, 50];
 
 /** 放射狀天賦樹：SVG 畫面＋右側（手機為下方）說明面板 */
 export class TalentTree {
@@ -12,7 +12,7 @@ export class TalentTree {
     this.onBuy = onBuy;
     this.pos = { root: [0, 0] };
     BRANCHES.forEach((b, i) => b.nodes.forEach((n, k) => {
-      const a = ((i * 72 - 90 + SPREAD[k]) * Math.PI) / 180;
+      const a = ((i * STEP - 90 + SPREAD[k]) * Math.PI) / 180;
       this.pos[n.id] = [Math.cos(a) * RAD[k], Math.sin(a) * RAD[k]];
     }));
     this.build();
@@ -29,7 +29,7 @@ export class TalentTree {
     for (let i = 0; i < 60; i++) { const a = (i / 60) * Math.PI * 2, l = i % 5 ? 468 : 476; el('line', { x1: Math.cos(a) * 462, y1: Math.sin(a) * 462, x2: Math.cos(a) * l, y2: Math.sin(a) * l }, deco); }
     // 分支底色
     BRANCHES.forEach((b, i) => {
-      const a0 = ((i * 72 - 90 - 31) * Math.PI) / 180, a1 = ((i * 72 - 90 + 31) * Math.PI) / 180, R = 462, r = 78;
+      const a0 = ((i * STEP - 90 - STEP * 0.43) * Math.PI) / 180, a1 = ((i * STEP - 90 + STEP * 0.43) * Math.PI) / 180, R = 462, r = 78;
       el('path', { d: `M${Math.cos(a0) * r} ${Math.sin(a0) * r}L${Math.cos(a0) * R} ${Math.sin(a0) * R}A${R} ${R} 0 0 1 ${Math.cos(a1) * R} ${Math.sin(a1) * R}L${Math.cos(a1) * r} ${Math.sin(a1) * r}A${r} ${r} 0 0 0 ${Math.cos(a0) * r} ${Math.sin(a0) * r}Z`, fill: b.color, opacity: 0.11 }, svg);
     });
     this.links = LINKS.map(([a, b]) => {

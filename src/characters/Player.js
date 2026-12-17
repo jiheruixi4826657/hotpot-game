@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { GAME } from '../config/game.js';
 import { Character } from './Character.js';
-import { LOOKS, buildLook } from './looks.js';
-import { Hotpot, buildTray } from '../world/Hotpot.js';
+import { buildLook, playerLook } from './looks.js';
+import { Hotpot, buildTray, setPotColor } from '../world/Hotpot.js';
 import { angleDelta, clamp, damp, smooth, backOut } from '../core/utils.js';
 
 const V = new THREE.Vector3(), V2 = new THREE.Vector3();
@@ -11,7 +11,7 @@ const V = new THREE.Vector3(), V2 = new THREE.Vector3();
 export class Player {
   constructor(scene, material, collision, assets) {
     this.collision = collision;
-    this.char = new Character(buildLook(LOOKS.player), material);
+    this.char = new Character(buildLook(playerLook()), material);
     this.char.setGlb(assets.instance('player'));
     this.group = this.char.group;
     scene.add(this.group);
@@ -41,6 +41,14 @@ export class Player {
     this.pour = 0; this.pot.full = true;
     Object.assign(this.tilt, { x: 0, z: 0, vx: 0, vz: 0 });
     this.char.setFace('happy');
+  }
+
+  /** 換裝：look 片段陣列與鍋子顏色 */
+  dress(parts, pot) {
+    const old = this.char.mesh.geometry;
+    this.char.setGeometry(buildLook(playerLook(parts)));
+    old.dispose();
+    if (pot) setPotColor(pot);
   }
 
   play(action, smug = false) { this.action = action; this.t = 0; this.smug = smug; this.pour = 0; }

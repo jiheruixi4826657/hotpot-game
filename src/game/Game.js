@@ -19,13 +19,17 @@ import { Stats } from './Stats.js';
 import { Effects } from './Effects.js';
 import { Progress } from './Progress.js';
 import { Hazards } from '../world/Hazards.js';
+import { BossFight } from './BossFight.js';
+import { RandomEvents } from './RandomEvents.js';
 
 const V = new THREE.Vector3();
 const IN_GAME = new Set(['playing', 'aim', 'hold', 'resolve']);
+const PAUSABLE = new Set([...IN_GAME, 'entry', 'fight']);
+const ENTRY = 3.4; // 入場動畫秒數
 
 /**
  * 遊戲主控。狀態流程：
- * loading → menu → playing ⇄ aim（滑軌）→ hold（顯示判定）→ resolve（上餐或翻倒）→ playing … → victory
+ * loading → menu → entry（入場動畫）→ playing ⇄ aim（滑軌）→ hold（顯示判定）→ resolve（上餐或翻倒）→ playing … → fight（超級奧客）→ victory
  * 任何遊戲中狀態都可以進入 paused 再回來。
  */
 export class Game {
@@ -79,15 +83,20 @@ export class Game {
     this.scene.add(this.chef.group);
     this.fx = new Effects(this.scene);
     this.hazards = new Hazards(this.scene, this.skin);
+    this.events2 = new RandomEvents(this);
+    this.boss = new BossFight(this);
+    this.dress();
     this.player.onLand = k => { this.audio.play('step'); for (let i = 0; i < 5; i++) this.fx.puff(this.player.pos.x + rand(-0.3, 0.3), 0.08, this.player.pos.z + rand(-0.3, 0.3), 0.28, 0.3, 0.15); if (k > 0.5 && this.player.hasPot) for (let i = 0; i < 4; i++) this.fx.dribble(this.player.pot.group.getWorldPosition(V), this.player.vel); };
     this.rig = new CameraRig(this.camera, this.world.collision);
     this.setShadow(GAME.quality.default);
 
     this.input.onClick = () => this.click();
     this.input.onLockLost = () => this.pause();
-    this.input.onJump = () => this.jump();
+    this.input.onJump = () => { if (this.state === 'fight') this.fightKey('jump'); else this.jump(); };
+    this.input.onAltClick = () => this.fightKey('kick');
+    this.input.onKey = code => { const k = { KeyJ: 'punch', KeyK: 'kick', KeyL: 'soup', KeyE: 'soup', ShiftLeft: 'roll', ShiftRight: 'roll' }[code]; if (k) this.fightKey(k); };
     this.input.onEscape = () => this.pause();
-    this.input.tapNow = () => this.state === 'aim';
+    this.input.tapNow = () => this.state === 'aim' || this.state === 'entry' || (this.state === 'fight' && this.boss.phase === 'enter');
     this.input.onStick = s => this.ui.stick(s);
     this.input.onTouchMode = () => this.ui.touchMode();
     if (this.input.touch) this.ui.touchMode();
@@ -104,6 +113,16 @@ export class Game {
     this.player.faceYaw = this.player.yaw = 0.12;
     this.ui.show('menu');
     this.ui.wallet(this.progress);
+  }
+
+  /** 套用造型；preview 可傳入試穿中的項目 */
+  dress(preview) { const o = this.progress.outfit(preview); this.player.dress(o.parts, o.pot); }
+
+  /** 檢查新稱號並通知 */
+  claim(extra = {}) {
+    const got = this.progress.claim({ s: this.stats, done: false, boss: null, ...extra });
+    if (got.length) { this.ui.unlocked(got); this.audio.play('upgrade'); }
+    return got;
   }
 
   /** 依本局分數與天賦算出目前規則 */
@@ -134,6 +153,8 @@ export class Game {
   resetWorld(opening = false) {
     this.stats.reset();
     this.hazards.reset();
+    this.events2.reset();
+    if (this.boss.phase !== 'off') this.boss.cleanup();
     this.applyLevel();
     this.saves = this.progress.mods.saves;
     this.serveQueued = 0;
@@ -158,9 +179,12 @@ export class Game {
     this.audio.unlock(); this.audio.play('click');
     this.resetWorld(true);
     this.rig.snap(this.player.pos, 0);
-    this.state = 'playing';
-    this.greetAt = -9;
-    this.after(0.7, () => { const t = this.tables.find(x => x.type === 'nasty' && x.waiting); if (t) this.greet(t); }); // 開場就有奧客
+    this.state = 'entry';
+    this.entryT = 0;
+    this.player.pos.z = 6.6;
+    this.progress.days++; this.progress.save();
+    this.ui.card(`第 ${this.progress.days} 天上班`, this.progress.titleName ? `「${this.progress.titleName}」報到！` : '新人報到！');
+    this.ui.cine(true);
     this.ui.show('hud');
     this.ui.score(this.stats, true);
     this.ui.earned(0);
@@ -169,8 +193,73 @@ export class Game {
     this.input.lock();
   }
 
+  /** 入場動畫結束，正式開始 */
+  beginShift() {
+    this.state = 'playing';
+    this.player.pos.set(GAME.player.start[0], 0, GAME.player.start[1]);
+    this.player.yaw = this.player.faceYaw = GAME.player.startYaw;
+    this.rig.snap(this.player.pos, 0);
+    this._f = null;
+    this.greetAt = -9;
+    this.ui.cine(false); this.ui.card('上班！', '', 0.7);
+    this.audio.play('levelUp');
+    this.after(0.7, () => { const t = this.tables.find(x => x.type === 'nasty' && x.waiting); if (t) this.greet(t); }); // 開場就有奧客
+  }
+
+  /** 進門走向定位，鏡頭從前方繞到背後 */
+  updateEntry(dt, time) {
+    const t = (this.entryT += dt), P = this.player, [sx, sz] = GAME.player.start;
+    const walk = Math.min(1, t / 2.3), z = 6.6 + (sz - 6.6) * walk;
+    P.pos.set(sx, 0, z); P.faceYaw = P.yaw = Math.PI;
+    P.speed = walk < 1 ? 1.5 : damp(P.speed, 0, 10, dt);
+    const c = P.char; c.begin(); P.group.rotation.y = P.yaw;
+    P.poseMove(dt, time);
+    if (t > 2.35 && t < 2.95) { c.set('armR', -2.9, 0, -0.5); c.set('foreR', -0.1); c.setFace('joy'); } // 舉手報到
+    c.apply(dt, 18); P.updateTray(dt, time, 0, 0, 0);
+    const k = Math.min(1, Math.max(0, (t - 1.5) / 1.8)), e = k * k * (3 - 2 * k), yaw = Math.PI * (1 - e) + 0.25 * Math.sin(e * Math.PI);
+    const d = 2.6 + e * 1.7, y = 1.05 + e * 1.85, cam = this.camera;
+    V.set(P.pos.x, 1.2 + e * 0.3, P.pos.z);
+    cam.position.set(V.x + Math.sin(yaw) * d * 0.94, y, Math.min(7.0, V.z + Math.cos(yaw) * d * 0.94));
+    cam.lookAt(V);
+    if (t >= ENTRY) this.beginShift();
+  }
+
+  // ───────── 超級奧客 ─────────
+  startBoss(practice = false) {
+    this.session = null; this.events = []; this.active = null; this.serveQueued = 0; this.slow = 1;
+    this.events2.reset(); this.hazards.reset(); this.hazards.count = 0;
+    this.player.stop(); this.player.play('move'); this.player.refill(); this.player.potScale = 1;
+    this.ui.clearWorld(); this.ui.slider(false); this.ui.prompt(null);
+    this.progress.metBoss = true; this.progress.save();
+    this.state = 'fight';
+    this.input.releaseTouch();
+    this.boss.begin(practice);
+    this.ui.show('fight');
+  }
+
+  /** 從開始畫面直接練習（沒有獎金） */
+  practice() {
+    this.audio.unlock(); this.audio.play('click');
+    this.resetWorld();
+    this.input.lockFailed = false; this.input.takeLook(0); this.input.lock();
+    this.startBoss(true);
+  }
+
+  fightKey(name) { if (this.state === 'fight') this.boss.action(name); }
+
+  fightDone(r) {
+    this.stats.boss = r;
+    if (!this.boss.practice) this.claim({ boss: r });
+    if (r.won && !this.boss.practice) { this.boss.cleanup(); this.win(); return; }
+    this.input.unlock();
+    this.ui.fightResult(r, this.boss.practice);
+    this.state = 'fightover';
+  }
+  rematch() { const p = this.boss.practice; this.boss.cleanup(); this.input.lockFailed = false; this.input.takeLook(0); this.input.lock(); this.startBoss(p); }
+  leaveFight() { const p = this.boss.practice; this.boss.cleanup(); if (p) this.quitToMenu(); else this.win(); }
+
   pause() {
-    if (!IN_GAME.has(this.state)) return;
+    if (!PAUSABLE.has(this.state)) return;
     this.resumeTo = this.state;
     this.state = 'paused';
     this.input.keys.clear();
@@ -183,7 +272,7 @@ export class Game {
     if (this.state !== 'paused') return;
     this.state = this.resumeTo;
     if (this.state === 'aim') this.slider.age = 0;
-    this.ui.show('hud');
+    this.ui.show(this.state === 'fight' ? 'fight' : 'hud');
     this.ui.slider(this.state === 'aim' || this.state === 'hold', this.session);
     this.input.takeLook(0);
     this.input.lock();
@@ -206,8 +295,11 @@ export class Game {
     this.confettiIn = 1.2;
     this.hazards.reset();
     const grade = this.progress.rate(this.stats);
-    this.progress.earn(grade.bonus);
-    this.after(0.9, () => { this.input.unlock(); this.ui.victory(this.stats, grade); this.ui.wallet(this.progress); });
+    const bossWon = this.stats.boss?.won;
+    grade.boss = bossWon ? GAME.boss.reward : 0;
+    this.progress.earn(grade.bonus + grade.boss);
+    const got = this.progress.claim({ s: this.stats, done: true, grade: grade.name, boss: null });
+    this.after(0.9, () => { this.input.unlock(); this.ui.victory(this.stats, grade); this.ui.wallet(this.progress); if (got.length) this.ui.unlocked(got); });
   }
 
   after(sec, fn) { this.events.push({ t: sec, fn }); }
@@ -235,10 +327,13 @@ export class Game {
 
   // ───────── 上餐 ─────────
   click() {
-    if (!IN_GAME.has(this.state)) return;
+    if (!PAUSABLE.has(this.state)) return;
     const i = this.input;
     if (!i.touch && !i.locked && (!i.lockFailed || (this._retry = (this._retry || 0) + 1) <= 2)) i.lock();
+    if (this.state === 'entry') { if (this.entryT > 0.3) this.beginShift(); return; } // 略過入場動畫
+    if (this.state === 'fight') { if (this.boss.phase === 'enter') this.boss.skip(); else this.boss.action('punch'); return; }
     if (this.state === 'playing' && this.active) {
+      if (this.events2.noGas) { this.ui.toast('沒有瓦斯！先去櫃台前換瓦斯', 0); this.audio.play('slip'); return; }
       if (this.player.grounded) this.beginServe(this.active);
       else this.serveQueued = 0.5; // 空中按上餐：落地後馬上執行
     }
@@ -248,7 +343,7 @@ export class Game {
     }
   }
 
-  jump() { if (this.state === 'playing' && this.player.jump()) this.audio.play('jump'); }
+  jump() { if (this.state === 'playing' && this.player.jump()) { this.stats.jumps++; this.audio.play('jump'); } }
 
   nearestTable() {
     let best = null, bd = GAME.interact.radius;
@@ -320,7 +415,11 @@ export class Game {
     s.settled = true;
     const t = s.table, miss = s.result === 'miss', type = t.type, before = this.stats.comboTier;
     const results = this.stats.settle(type, s.result, this.progress.mods.punish);
-    const M = this.progress.mods, pay = miss ? (type === 'nasty' ? M.punishPay : 0) : this.progress.wage(type, s.result);
+    const extra = this.events2.onServe(t, miss, this.stats);
+    if (extra?.points) { this.stats.score = Math.max(0, this.stats.score + extra.points); results.push({ text: extra.text, points: extra.points, kind: extra.points > 0 ? 'tip' : 'bad' }); }
+    const M = this.progress.mods; let pay = miss ? (type === 'nasty' ? M.punishPay : 0) : this.progress.wage(type, s.result);
+    if (extra?.double) pay *= 2;
+    if (extra?.money) pay += extra.money;
     if (pay) {
       this.stats.wage += pay; this.progress.earn(pay);
       results.push({ text: '工資', points: pay, unit: ' 元', kind: 'pay' });
@@ -353,7 +452,8 @@ export class Game {
     const tier = this.stats.comboTier;
     if (tier > before) { this.audio.play('combo', tier); this.ui.comboBurst(this.stats.combo, tier); this.fx.sparkle(this.player.pos, 16 + tier * 14, 4 + tier); if (tier === 3) this.fx.confetti(this.player.pos, 70); }
     this.checkLevel();
-    if (this.stats.won) this.win();
+    this.claim();
+    if (this.stats.won) { if (GAME.boss.enabled) this.startBoss(); else this.win(); }
   }
 
   // ───────── 每影格 ─────────
@@ -381,8 +481,10 @@ export class Game {
     for (const e of [...this.events]) { e.t -= dt; if (e.t <= 0 && this.events.includes(e)) { this.events.splice(this.events.indexOf(e), 1); e.fn(); } }
     this.slider.update(S === 'aim' ? dt : 0);
 
+    if (S === 'fight' && this.boss.phase === 'fight') this.boss.look(look.x, look.y);
     if (S === 'playing') this.rig.look(look.x, look.y); // 滑軌判定期間不吃滑鼠位移
-    P.update(dt, S === 'playing' ? this.input.axis() : null, this.rig.yaw, time);
+    if (S === 'entry') this.updateEntry(dt, time);
+    else if (S !== 'fight' && S !== 'fightover') P.update(dt, S === 'playing' ? this.input.axis() : null, this.rig.yaw, time);
 
     if (this.hazards.update(dt, P.pos, inGame) && this.state === 'playing' && P.startSlip()) {
       this.audio.play('slip'); this.ui.toast('踩到水漬打滑！跳起來可以閃過', 0);
@@ -398,14 +500,16 @@ export class Game {
     this.emitSteam(dt);
     this.dripGuests(dt);
     if (inGame) this.fx.aura(this.stats.comboTier, P.pos, time, dt);
+    this.events2.update(dt, inGame, P.pos);
     this.fx.showRing(this.active, dt, time);
     this.fx.update(dt, P.pos);
     if (inGame) this.talk(dt);
 
-    this.updateCamera(realDt);
+    if (this.state === 'fight') this.boss.update(dt, this.input.axis(), time);
+    else if (this.state !== 'fightover' && this.state !== 'entry') this.updateCamera(realDt);
     // 攝影機貼到客人時先隱藏，避免看到模型內部
     const cp = this.camera.position, busy = this.session?.table;
-    for (const t of this.tables) for (const c of t.seats) if (c.present) c.group.visible = Math.hypot(c.group.position.x - cp.x, (cp.y - 1.15) * 0.8, c.group.position.z - cp.z) > (busy && busy !== t ? 2.5 : 0.65);
+    for (const t of this.tables) for (const c of t.seats) if (c.present) c.group.visible = t.freeze || Math.hypot(c.group.position.x - cp.x, (cp.y - 1.15) * 0.8, c.group.position.z - cp.z) > (busy && busy !== t ? 2.5 : 0.65);
     this.ui.prompt(this.state === 'playing' ? this.active : null);
     if (this.slider.active) this.ui.sliderPos(this.slider.pos);
     this.ui.update(realDt, this.camera);

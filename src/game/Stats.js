@@ -4,7 +4,7 @@ import { GAME } from '../config/game.js';
 export class Stats {
   constructor() { this.reset(); }
   reset() {
-    Object.assign(this, { score: 0, serves: 0, perfect: 0, spills: 0, nastySpills: 0, turned: 0, tips: 0, combo: 0, maxCombo: 0, seconds: 0, wage: 0, level: 0 });
+    Object.assign(this, { score: 0, serves: 0, perfect: 0, spills: 0, nastySpills: 0, turned: 0, tips: 0, combo: 0, maxCombo: 0, seconds: 0, wage: 0, level: 0, jumps: 0, vips: 0, darkServes: 0, gasFixed: 0, boss: null });
   }
 
   /** 結算一次上餐，回傳各筆分數（含文字），分數不會低於 0。 */

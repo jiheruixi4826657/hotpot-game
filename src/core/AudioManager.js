@@ -83,7 +83,7 @@ async function readBytes(path) {
 
 const SYNTH = {
   click: (a, t) => a.tone(t, 620, 0.07, { type: 'triangle', gain: 0.25, to: 880 }),
-  step: (a, t) => a.noise(t, 0.05, { freq: 420, to: 180, gain: 0.07 }),
+  step: (a, t, loud) => a.noise(t, loud ? 0.12 : 0.05, { freq: 420, to: loud ? 90 : 180, gain: 0.07 * (loud || 1) }), // 對打的重擊也用這個聲音，只是更大聲
   serve: (a, t) => { a.noise(t, 0.09, { freq: 500, to: 200, gain: 0.4 }); a.tone(t, 523, 0.16, { type: 'triangle' }); a.tone(t + 0.09, 784, 0.26, { type: 'triangle' }); },
   perfect: (a, t) => { SYNTH.serve(a, t); a.tone(t + 0.18, 1047, 0.3, { type: 'triangle' }); a.tone(t + 0.26, 1568, 0.45, { gain: 0.22 }); },
   spill: (a, t) => {

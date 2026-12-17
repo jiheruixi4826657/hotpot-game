@@ -45,6 +45,9 @@ export function soupHat() {
   return new THREE.Mesh(hat.g, hat.m);
 }
 
+/** 更換所有鍋子的顏色（造型商店） */
+export function setPotColor(c) { parts().metalMat.color.set(c); }
+
 export class Hotpot {
   constructor(assets) {
     this.group = new THREE.Group();

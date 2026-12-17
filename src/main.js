@@ -1,6 +1,7 @@
 import { Game } from './game/Game.js';
 import { UI } from './ui/UI.js';
 import { TalentTree } from './ui/TalentTree.js';
+import { Shop, Titles } from './ui/Panels.js';
 import { store } from './core/storage.js';
 import { IS_TOUCH } from './core/Input.js';
 import { GAME } from './config/game.js';
@@ -24,7 +25,18 @@ async function boot() {
   const openTree = where => () => { from = where; game.audio.unlock(); game.audio.play('click'); ui.show('talents'); tree.open(); };
   $('btn-talents').onclick = openTree('menu');
   $('btn-talents2').onclick = openTree('victory');
-  addEventListener('keydown', e => { if (e.code === 'Escape' && !$('talents').hidden) $('tt-back').click(); });
+  const shop = new Shop(game), titles = new Titles(game);
+  const openPanel = (name, panel) => () => { game.audio.unlock(); game.audio.play('click'); ui.show(name); panel.open(); };
+  const back = () => { game.audio.play('click'); ui.wallet(game.progress); ui.show('menu'); };
+  $('btn-shop').onclick = openPanel('shop', shop);
+  $('btn-titles').onclick = openPanel('titles', titles);
+  $('shop-back').onclick = () => { shop.close(); back(); };
+  $('titles-back').onclick = back;
+  $('btn-practice').onclick = () => game.practice();
+  $('btn-rematch').onclick = () => game.rematch();
+  $('btn-giveup').onclick = () => game.leaveFight();
+  for (const e of document.querySelectorAll('#moves button')) e.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); game.fightKey(e.dataset.move); });
+  addEventListener('keydown', e => { if (e.code === 'Escape') for (const [id, btn] of [['talents', 'tt-back'], ['shop', 'shop-back'], ['titles', 'titles-back']]) if (!$(id).hidden) { $(btn).click(); break; } });
 
   $('btn-resume').onclick = () => { game.audio.play('click'); game.resume(); };
   $('btn-pause').onclick = () => game.pause();

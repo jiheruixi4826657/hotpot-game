@@ -22,6 +22,7 @@ export const BASE_MODS = {
   patience: 0, nice: 0, turnRelief: 0, niceCalm: 0,
   nicePay: 0, bonus: 0, extraPay: 0, perfectPay: 0,
   punish: 0, splashFast: 0, punishPay: 0, calmOnPunish: 0,
+  punch: 0, rollFast: 0, guard: 0, soup: 0, revive: 0,
 };
 
 export const BRANCHES = [
@@ -59,6 +60,13 @@ export const BRANCHES = [
     { id: 'fury3', glyph: '義', name: '正義津貼', text: '潑奧客得到 1 元', cost: 40, fx: { punishPay: 1 } },
     { id: 'fury4', glyph: '爆', name: '爆辣湯底', text: '潑奧客再多得 3 分', cost: 75, fx: { punish: 3 } },
     { id: 'fury5', glyph: '儆', name: '殺雞儆猴', text: '潑奧客後，其他等餐客人的耐心恢復 5 秒', cost: 120, fx: { calmOnPunish: 5 } },
+  ] },
+  { id: 'duel', name: '格鬥', color: '#9a63e6', nodes: [
+    { id: 'duel1', glyph: '拳', name: '鐵拳', text: '對打：正拳傷害 +1', cost: 25, fx: { punch: 1 } },
+    { id: 'duel2', glyph: '滾', name: '靈活翻滾', text: '對打：翻滾冷卻縮短 40%', cost: 35, fx: { rollFast: 0.4 } },
+    { id: 'duel3', glyph: '盾', name: '加厚圍裙', text: '對打：受到的傷害 -20%', cost: 45, fx: { guard: 0.2 } },
+    { id: 'duel4', glyph: '燙', name: '滾燙高湯', text: '對打：潑湯傷害 +4', cost: 80, fx: { soup: 4 } },
+    { id: 'duel5', glyph: '魂', name: '員工魂', text: '對打：倒下時以 35 HP 站起來一次', cost: 120, fx: { revive: 35 } },
   ] },
 ];
 
