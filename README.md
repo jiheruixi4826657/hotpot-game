@@ -8,13 +8,14 @@
 
 | 方式 | 做法 | 適合 |
 |---|---|---|
-| 直接玩 | 雙擊 `play.html` | 只想玩，不必安裝任何東西 |
+| 直接玩 | 雙擊 `index.html` | 只想玩，不必安裝任何東西 |
 | 開發／換素材 | 雙擊 `start.bat`（需要 Node.js 或 Python），或執行 `node serve.mjs --open` | 修改程式、替換模型與照片 |
 
-`index.html` 使用 ES Modules，不能直接雙擊，必須經由上面的本機伺服器開啟。
+`index.html` 是把全部程式與素材整合好的成品（線上版也是它），由 `build.mjs` 產生，請不要直接修改。
+`dev.html` 是開發用入口，會讀取 `src/` 的原始碼，必須經由上面的本機伺服器開啟。
 電腦建議使用 Windows 版 Chrome 或 Edge，並開啟瀏覽器的硬體加速。
 
-要放到自己的網站，只需上傳 `play.html` 一個檔案（可改名為 `index.html`）。
+要放到自己的網站，只需上傳 `index.html` 一個檔案。
 
 ## 操作
 
@@ -38,17 +39,19 @@
 | 奧客 | 紅色怒氣符號 | +2 | +10 |
 | 好客人 | 愛心 | +2，另加小費 +10 | −1 |
 
+客人最多等 30 秒：一般客人會變成奧客並直接扣 10 分；好客人會變成一般客人，再重新計時 30 秒。桌子上方的倒數圈顯示剩餘時間，店員正在該桌上餐時暫停倒數。分數最低為 0。
+
 ## 想調整什麼，改哪裡
 
 | 想調整 | 檔案 |
 |---|---|
-| 分數、客人機率、滑軌速度、移動速度、稱號、店名、粒子數量 | `src/config/game.js` |
+| 分數、客人機率、客人耐心、滑軌速度、移動速度、稱號、店名、粒子數量 | `src/config/game.js` |
 | 模型、照片、音效路徑 | `src/config/assets.js`（說明見 `ASSETS.md`） |
 | 客人台詞 | `src/config/dialogues.js` |
 | 餐廳格局 | `src/world/Restaurant.js` |
 | 人物外觀 | `src/characters/looks.js` |
 
-改完後若要更新 `play.html`：`npm i -D esbuild`，再執行 `node build.mjs`（已啟用的素材會一起嵌入）。
+改完後要更新 `index.html`（線上版）：`npm i -D esbuild`，再執行 `node build.mjs`（已啟用的素材會一起嵌入）。
 
 ## 程式結構
 

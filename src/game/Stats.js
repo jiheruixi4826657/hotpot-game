@@ -4,7 +4,7 @@ import { GAME } from '../config/game.js';
 export class Stats {
   constructor() { this.reset(); }
   reset() {
-    Object.assign(this, { score: 0, serves: 0, perfect: 0, spills: 0, nastySpills: 0, tips: 0, combo: 0, maxCombo: 0, seconds: 0 });
+    Object.assign(this, { score: 0, serves: 0, perfect: 0, spills: 0, nastySpills: 0, turned: 0, tips: 0, combo: 0, maxCombo: 0, seconds: 0 });
   }
 
   /** 結算一次上餐，回傳各筆分數（含文字），分數不會低於 0。 */
@@ -24,6 +24,9 @@ export class Stats {
     for (const o of out) this.score = Math.max(0, this.score + o.points);
     return out;
   }
+
+  /** 客人等太久變臉 */
+  turn(points, toNasty) { if (toNasty) this.turned++; this.score = Math.max(0, this.score + points); }
 
   get comboTier() { return GAME.combo.tiers.filter(n => this.combo >= n).length; }
   get won() { return this.score >= GAME.targetScore; }

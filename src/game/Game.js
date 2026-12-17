@@ -68,7 +68,7 @@ export class Game {
     const iconMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, emissive: '#ffffff', emissiveIntensity: 0 });
     const icons = buildIcons();
     this.tables = TABLES.map(layout => new TableSlot(this.scene, this.skin, this.assets, icons, layout));
-    for (const t of this.tables) { t.onArrive = s => this.greet(s); t.icon.material = iconMat; t.onLeave = s => { for (const c of s.guests) for (let i = 0; i < 5; i++) this.fx.puff(c.group.position.x + rand(-0.2, 0.2), 0.5 + i * 0.2, c.group.position.z + rand(-0.2, 0.2), 0.5, 0.6, 0.3); }; }
+    for (const t of this.tables) { t.onArrive = s => this.greet(s); t.onTurn = s => this.turnSour(s); t.onHurry = s => this.ui.say(s.lead, pick(DIALOGUES[s.type].hurry), s.type, 2.4); t.icon.material = iconMat; t.onLeave = s => { for (const c of s.guests) for (let i = 0; i < 5; i++) this.fx.puff(c.group.position.x + rand(-0.2, 0.2), 0.5 + i * 0.2, c.group.position.z + rand(-0.2, 0.2), 0.5, 0.6, 0.3); }; }
     this.chef = new Character(lookGeometry(LOOKS.chef), this.skin);
     this.chef.group.position.set(-4.5, 0, -8.1);
     this.scene.add(this.chef.group);
@@ -97,7 +97,8 @@ export class Game {
     this.ui.show('menu');
   }
 
-  resetWorld() {
+  /** opening：正式開始時只先坐幾桌，其餘陸續入座 */
+  resetWorld(opening = false) {
     this.stats.reset();
     this.slider.cancel();
     this.session = null;
@@ -108,12 +109,16 @@ export class Game {
     this.fx.reset();
     this.ui.clearWorld();
     this.player.reset();
-    this.tables.forEach(t => { t.arrive(); });
+    const C = GAME.customers, order = opening ? [...this.tables].sort(() => Math.random() - 0.5) : this.tables;
+    order.forEach((t, i) => {
+      if (!opening || i < C.openingTables) t.arrive();
+      else { t.clear(); t.timer = (i - C.openingTables + 1) * C.openingGap; }
+    });
   }
 
   start() {
     this.audio.unlock(); this.audio.play('click');
-    this.resetWorld();
+    this.resetWorld(true);
     this.rig.snap(this.player.pos, 0);
     this.state = 'playing';
     this.greetAt = -9;
@@ -164,6 +169,19 @@ export class Game {
   }
 
   after(sec, fn) { this.events.push({ t: sec, fn }); }
+
+  /** 等太久變臉：一般客人 → 奧客（扣分）、好客人 → 一般客人 */
+  turnSour(table) {
+    const from = table.type, rule = GAME.patience.turns[from];
+    for (const c of table.guests) for (let i = 0; i < 6; i++) this.fx.puff(c.group.position.x + rand(-0.25, 0.25), 0.7 + i * 0.17, c.group.position.z + rand(-0.25, 0.25), 0.55, 0.7, 0.3);
+    table.turnInto(rule.to);
+    this.stats.turn(rule.points, rule.to === 'nasty');
+    this.ui.score(this.stats, !rule.points);
+    this.ui.toast(from === 'nice' ? '好客人等太久，變成一般客人' : '客人等太久，變成奧客！', rule.points);
+    this.ui.say(table.lead, pick(DIALOGUES[from].turn), rule.to, 2.8);
+    this.talkIn = Math.max(this.talkIn, 4);
+    this.greet(table);
+  }
 
   /** 奧客入座的警示音；短時間內連續出現只播一次 */
   greet(table) {
@@ -307,7 +325,7 @@ export class Game {
 
     this.active = this.state === 'playing' ? this.nearestTable() : null;
     const focus = this.active || this.session?.table;
-    for (const t of this.tables) t.update(dt, time, P.pos, this.rig.yaw, t === focus, this.camera.position);
+    for (const t of this.tables) t.update(dt, time, P.pos, this.rig.yaw, t === focus, this.camera.position, inGame);
     this.updateChef(dt, time);
     this.world.update(time);
     this.emitSteam(dt);

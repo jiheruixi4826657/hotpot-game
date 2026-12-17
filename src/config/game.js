@@ -12,7 +12,19 @@ export const GAME = {
     nice: { serve: 2, tip: 10, spill: -1 },
   },
 
+  /** 客人耐心：等餐超過 seconds 秒就變臉，變臉後重新計時。奧客不會再變。 */
+  patience: {
+    seconds: 30,
+    warnSeconds: 10,   // 剩下幾秒開始催促、倒數圈變紅
+    turns: {
+      normal: { to: 'nasty', points: -10 },
+      nice: { to: 'normal', points: 0 },
+    },
+  },
+
   customers: {
+    openingTables: 3,        // 開場先坐幾桌，其餘陸續入座
+    openingGap: 3.5,         // 開場後每隔幾秒來一桌
     weights: { normal: 0.6, nasty: 0.2, nice: 0.2 }, // 生成機率
     companionChance: 0.55,   // 同桌第二位客人的機率
     eatSeconds: [11, 18],    // 上餐成功後的用餐時間

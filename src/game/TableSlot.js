@@ -7,6 +7,19 @@ import { backOut, clamp, lerp, rand, smooth, weightedPick } from '../core/utils.
 
 const V = new THREE.Vector3(), UP = new THREE.Vector3(), Q = new THREE.Quaternion(), FLIP = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI);
 
+const RING_SEG = 60;
+let ringBack = null;
+/** 圖示外圈的耐心倒數 */
+function buildRing() {
+  ringBack ??= { g: new THREE.RingGeometry(0.275, 0.365, 48), m: new THREE.MeshBasicMaterial({ color: '#2a2024', side: THREE.DoubleSide }) };
+  const group = new THREE.Group(), back = new THREE.Mesh(ringBack.g, ringBack.m);
+  const bar = new THREE.Mesh(new THREE.RingGeometry(0.29, 0.35, RING_SEG, 1, Math.PI / 2, Math.PI * 2), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  bar.position.z = 0.006;
+  group.add(back, bar);
+  group.visible = false;
+  return { group, bar };
+}
+
 /**
  * 一張餐桌：empty → arriving → waiting → busy（店員操作中）→ eating / reacting → leaving → empty
  * 客人、鍋子、圖示都重複使用，不會在遊戲中新建。
@@ -26,6 +39,9 @@ export class TableSlot {
     this.icon = new THREE.Mesh(iconGeos.normal, material);
     this.icon.visible = false;
     scene.add(this.icon);
+    this.ring = buildRing();
+    scene.add(this.ring.group);
+    this.waited = 0;
     this.flight = null;
     this.state = 'empty';
     this.timer = 0;
@@ -39,13 +55,15 @@ export class TableSlot {
   clear() {
     this.seats.forEach(c => c.leave());
     this.pot.group.visible = false;
-    this.icon.visible = false;
+    this.icon.visible = this.ring.group.visible = false;
+    this.waited = 0;
     this.flight = null; this.state = 'empty'; this.timer = 0;
   }
 
   arrive(type = weightedPick(GAME.customers.weights)) {
     this.clear();
     this.type = type;
+    this.warned = false;
     this.leadIndex = Math.random() < 0.5 ? 0 : 1;
     const [hx, hz] = this.layout.hobs[this.leadIndex];
     this.hob.x = hx; this.hob.z = hz;
@@ -55,6 +73,19 @@ export class TableSlot {
     this.setScale(0.001);
     this.state = 'arriving'; this.timer = 0;
     this.onArrive?.(this);
+  }
+
+  /** 剩餘耐心 0～1；不會變臉的客人為 null */
+  get patience() { return GAME.patience.turns[this.type] ? Math.max(0, 1 - this.waited / GAME.patience.seconds) : null; }
+
+  /** 等太久：原地換成另一種客人，重新計時 */
+  turnInto(type) {
+    const n = this.guests.length;
+    this.type = type;
+    this.waited = 0; this.warned = false;
+    this.lead.sit(type);
+    if (n > 1) this.seats[1 - this.leadIndex].sit(type, this.lead.look);
+    this.icon.geometry = this.iconGeos[type];
   }
 
   setScale(s) { for (const c of this.seats) c.group.scale.setScalar(s); }
@@ -73,11 +104,17 @@ export class TableSlot {
     this.mood({ normal: 'shock', nasty: 'rage', nice: 'sad' }[this.type]);
   }
 
-  update(dt, time, player, camYaw, active, cam) {
+  update(dt, time, player, camYaw, active, cam, ticking) {
     this.timer += this.state === 'arriving' ? dt : -dt;
     switch (this.state) {
       case 'empty': if (this.timer <= 0) this.arrive(); break;
       case 'arriving': this.setScale(Math.max(0.001, backOut(this.timer / 0.45))); if (this.timer >= 0.45) { this.setScale(1); this.state = 'waiting'; } break;
+      case 'waiting':
+        if (!ticking || this.patience === null) break;
+        this.waited += dt; // 店員正在這桌上餐時（busy）不會扣耐心
+        if (!this.warned && GAME.patience.seconds - this.waited < GAME.patience.warnSeconds) { this.warned = true; this.onHurry?.(this); }
+        if (this.waited >= GAME.patience.seconds) this.onTurn?.(this);
+        break;
       case 'eating':
         for (const c of this.guests) if (c.mood === 'happy' && c.t > 1.6) c.setMood('eat');
         if (this.timer <= 0) { this.state = 'leaving'; this.timer = 0.35; } break;
@@ -94,6 +131,9 @@ export class TableSlot {
 
     const show = this.state === 'waiting' || this.state === 'busy';
     this.icon.visible = show;
+    const left = show && ticking ? this.patience : null, urgent = left !== null && left * GAME.patience.seconds < GAME.patience.warnSeconds;
+    for (const c of this.seats) c.urgent = urgent;
+    this.ring.group.visible = left !== null;
     if (show) {
       this.hot = lerp(this.hot, active ? 1 : 0, 1 - Math.exp(-12 * dt));
       this.icon.position.set(this.x, 2.02 + Math.sin(time * 2.6 + this.x) * 0.05, this.z);
@@ -102,6 +142,14 @@ export class TableSlot {
       // 圖示太靠近鏡頭時縮小，避免擋住畫面
       const near = clamp((this.icon.position.distanceTo(cam) - 1.6) / 1.8, 0.001, 1);
       this.icon.scale.setScalar((1 + this.hot * 0.35) * beat * near);
+      if (left !== null) {
+        const r = this.ring;
+        r.group.position.copy(this.icon.position); r.group.rotation.set(0, camYaw, 0);
+        r.group.scale.setScalar((1 + this.hot * 0.35) * near * (urgent ? 1 + Math.abs(Math.sin(time * 7)) * 0.16 : 1));
+        r.bar.geometry.setDrawRange(0, Math.ceil(left * RING_SEG) * 6);
+        r.bar.material.color.set(urgent ? '#e8352a' : left < 0.6 ? '#ffb52e' : '#3fbf6f');
+        if (urgent) this.icon.rotation.z = Math.sin(time * 30) * 0.12; else this.icon.rotation.z = 0;
+      } else this.icon.rotation.z = 0;
     }
   }
 

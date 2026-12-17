@@ -51,6 +51,14 @@ export class UI {
     $('combo-n').textContent = st.combo;
   }
 
+  toast(text, points) {
+    const e = $('toast');
+    e.textContent = text + (points ? `　${signed(points)}` : '');
+    e.dataset.bad = points < 0 ? '1' : '';
+    e.hidden = false; e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop');
+    clearTimeout(this._t); this._t = setTimeout(() => { e.hidden = true; }, 2600);
+  }
+
   comboBurst(n, tier) {
     const e = $('burst');
     e.dataset.tier = tier;
@@ -98,7 +106,7 @@ export class UI {
 
   hush(customers) { for (const b of this.bubbles) if (customers.includes(b.who)) { b.life = 0; b.e.hidden = true; } }
 
-  clearWorld() { for (const x of [...this.floats, ...this.bubbles]) { x.life = 0; x.e.hidden = true; } this.prompt(null); $('burst').hidden = true; }
+  clearWorld() { for (const x of [...this.floats, ...this.bubbles]) { x.life = 0; x.e.hidden = true; } this.prompt(null); $('burst').hidden = $('toast').hidden = true; }
 
   _pin(e, pos, cam, extra = '') {
     V.copy(pos).project(cam);
@@ -137,7 +145,7 @@ export class UI {
     const t = st.title;
     $('v-title').textContent = t.name; $('v-note').textContent = t.note;
     const m = Math.floor(st.seconds / 60), s = Math.floor(st.seconds % 60);
-    const rows = [['成功上餐', st.serves + ' 次'], ['Perfect', st.perfect + ' 次'], ['最高連擊', st.maxCombo], ['好客人小費', st.tips + ' 次'], ['翻倒火鍋', st.spills + ' 次'], ['其中奧客受到制裁', st.nastySpills + ' 次'], ['下班時間', `${m} 分 ${String(s).padStart(2, '0')} 秒`]];
+    const rows = [['成功上餐', st.serves + ' 次'], ['Perfect', st.perfect + ' 次'], ['最高連擊', st.maxCombo], ['好客人小費', st.tips + ' 次'], ['翻倒火鍋', st.spills + ' 次'], ['其中奧客受到制裁', st.nastySpills + ' 次'], ['等太久變奧客', st.turned + ' 桌'], ['下班時間', `${m} 分 ${String(s).padStart(2, '0')} 秒`]];
     $('v-rows').replaceChildren(...rows.map(([a, b]) => { const r = document.createElement('div'), k = document.createElement('dt'), d = document.createElement('dd'); k.textContent = a; d.textContent = b; r.append(k, d); return r; }));
     $('v-score').textContent = st.score;
     this.show('victory');

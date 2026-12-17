@@ -98,12 +98,14 @@ export class Customer {
           c.set('shinL', 1.4 + Math.sin(T * 17) * 0.12); c.set('footL', Math.sin(T * 17) * 0.2);
           c.tint = 0.18 + 0.12 * Math.sin(T * 2);
         } else if (type === 'nice') { // 微笑、揮手、搖擺
-          c.setFace(Math.sin(T * 0.6) > 0 ? 'happy' : 'joy');
+          c.setFace(this.urgent ? 'sad' : Math.sin(T * 0.6) > 0 ? 'happy' : 'joy');
           c.add('chest', 0, 0, s1 * 0.06); c.add('head', 0, 0, s1 * 0.12);
           if (Math.sin(T * 0.7) > 0.15 || yaw) { c.set('armR', -2.95, 0, -0.75 + Math.sin(T * 8) * 0.14); c.set('foreR', -0.1, 0, Math.sin(T * 8) * 0.35 + 0.2); }
         } else {
           c.setFace(Math.sin(T * 0.5) > 0.4 ? 'happy' : 'neutral');
-          if (Math.sin(T * 0.42) > 0.55) { c.set('armR', -1.15, 0, 0.25); c.set('foreR', -2.0, 0, 0.35); c.add('head', 0.08, 0.15, 0.1); } // 托腮
+          if (this.urgent) { // 快沒耐心：敲桌子、皺眉
+            c.setFace('angry'); c.set('armR', -1.05 - Math.max(0, Math.sin(T * 14)) * 0.3, 0, -0.1); c.add('head', 0, 0, Math.sin(T * 3) * 0.08); c.tint = 0.12;
+          } else if (Math.sin(T * 0.42) > 0.55) { c.set('armR', -1.15, 0, 0.25); c.set('foreR', -2.0, 0, 0.35); c.add('head', 0.08, 0.15, 0.1); } // 托腮
         }
         break;
       case 'eat': {

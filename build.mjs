@@ -1,4 +1,4 @@
-// 產生單檔版 play.html（雙擊即可玩）。需要先安裝 esbuild：npm i -D esbuild，再執行 node build.mjs
+// 產生單檔版 index.html（雙擊即可玩）。需要先安裝 esbuild：npm i -D esbuild，再執行 node build.mjs
 import { build } from 'esbuild';
 import { readFile, writeFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -25,9 +25,9 @@ const out = await build({
 let css = await readFile(at('style.css'), 'utf8');
 for (const f of ['display', 'round']) css = css.replace(`fonts/${f}.woff2`, await dataUri(`fonts/${f}.woff2`));
 const js = out.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
-let html = await readFile(at('index.html'), 'utf8');
+let html = await readFile(at('dev.html'), 'utf8');
 html = html.replace('<link rel="stylesheet" href="style.css">', () => `<style>\n${css}</style>`)
   .replace(/<script type="importmap">.*?<\/script>\n/, '')
   .replace('<script type="module" src="src/main.js"></script>', () => `<script>${js}</script>`);
-await writeFile(at('play.html'), html);
-console.log(`play.html 完成（${(html.length / 1048576).toFixed(1)} MB）`);
+await writeFile(at('index.html'), html);
+console.log(`index.html 完成（${(html.length / 1048576).toFixed(1)} MB）`);
