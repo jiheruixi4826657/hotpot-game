@@ -47,6 +47,7 @@ export class Game {
     this.stats = new Stats();
     this.clock = { last: 0, acc: 0, frames: 0, fps: 60 };
     this.pixelRatio = Math.min(window.devicePixelRatio || 1, IS_TOUCH ? GAME.quality.maxPixelRatioTouch : GAME.quality.maxPixelRatio);
+    this.basePixelRatio = this.pixelRatio;
     this._resize = () => this.resize();
     window.addEventListener('resize', this._resize);
     this.resize();
@@ -422,7 +423,13 @@ export class Game {
     c.fps = c.frames / c.acc; c.acc = c.frames = 0;
     this.ui.fps(c.fps);
     if (!GAME.quality.adaptive || document.hidden) return;
-    if (c.fps < 48 && this.pixelRatio > GAME.quality.minPixelRatio) { this.pixelRatio = Math.max(GAME.quality.minPixelRatio, this.pixelRatio - 0.2); this.resize(); }
+    if (c.fps < 48) {
+      c.good = 0;
+      if (this.pixelRatio > GAME.quality.minPixelRatio) { this.pixelRatio = Math.max(GAME.quality.minPixelRatio, this.pixelRatio - 0.2); c.drops = (c.drops || 0) + 1; this.resize(); }
+    } else if (c.fps > 56 && this.pixelRatio < this.basePixelRatio && (c.good = (c.good || 0) + 1) >= 3 + (c.drops || 0)) {
+      // 一時卡頓過後逐步恢復畫質；降過越多次，就等越久才再嘗試
+      c.good = 0; this.pixelRatio = Math.min(this.basePixelRatio, this.pixelRatio + 0.2); this.resize();
+    }
   }
 
   dispose() {

@@ -2,6 +2,8 @@
 
 純 3D 瀏覽器遊戲（Three.js r187／WebGL）。扮演火鍋店員，端鍋上桌；遇到奧客，手滑也沒關係。
 
+線上玩：https://jiheruixi4826657.github.io/hotpot-game/ （電腦、手機都可以）
+
 ## 啟動
 
 | 方式 | 做法 | 適合 |
