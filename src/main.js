@@ -43,9 +43,13 @@ async function boot() {
   $('btn-rematch').onclick = () => game.rematch();
   $('btn-giveup').onclick = () => game.leaveFight();
   for (const e of document.querySelectorAll('#moves button')) e.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); game.fightKey(e.dataset.move); });
-  addEventListener('keydown', e => { if (e.code === 'Escape') for (const [id, btn] of [['talents', 'tt-back'], ['shop', 'shop-back'], ['titles', 'titles-back']]) if (!$(id).hidden) { $(btn).click(); break; } });
+  addEventListener('keydown', e => { if (e.code === 'Escape') for (const [id, btn] of [['pause', inMenu() ? 'btn-resume' : ''], ['talents', 'tt-back'], ['shop', 'shop-back'], ['titles', 'titles-back']]) if (btn && !$(id).hidden) { $(btn).click(); break; } });
 
-  $('btn-resume').onclick = () => { game.resume(); };
+  // 設定：暫停時與開始畫面共用同一個面板
+  const inMenu = () => game.state === 'menu';
+  const closeSettings = () => { if (inMenu()) { game.audio.stopMusic(0.4); ui.show('menu'); } else game.resume(); };
+  $('btn-settings').onclick = () => ui.settings();
+  $('btn-resume').onclick = closeSettings;
   $('btn-pause').onclick = () => game.pause();
   // 手指碰到的瞬間就觸發，比 click 更即時
   for (const id of ['btn-serve', 'prompt']) $(id).addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); game.click(); });
@@ -61,8 +65,16 @@ async function boot() {
   };
   bind('opt-shadow', 'shadow', IS_TOUCH ? GAME.quality.defaultTouch : GAME.quality.default, v => game.setShadow(v));
   bind('opt-sens', 'sens', '1', v => { game.rig.sensitivity = +v; });
-  bind('opt-vol', 'vol', '0.7', v => game.audio.setVolume(+v));
-  bind('opt-music', 'music', '1', v => game.audio.setMusic(+v));
+  bind('opt-vol', 'vol', '0.7', v => { game.audio.setVolume(+v); $('opt-vol-n').textContent = Math.round(v * 100) + '%'; });
+  $('opt-vol').addEventListener('change', () => { game.audio.unlock(); game.audio.play('punch'); }); // 放開滑桿時試聽
+  bind('opt-music', 'music', '1', v => { game.audio.setMusic(+v); $('opt-music-n').textContent = Math.round(v * 50) + '%'; });
+  // 在開始畫面調整音樂時，試聽幾秒
+  let hush;
+  $('opt-music').addEventListener('input', () => {
+    if (!inMenu()) return;
+    game.audio.unlock(); game.audio.playMusic('boss');
+    clearTimeout(hush); hush = setTimeout(() => { if (inMenu()) game.audio.stopMusic(0.6); }, 3500);
+  });
   bind('opt-fps', 'fps', 'off', v => { $('fps').hidden = v !== 'on'; });
 }
 

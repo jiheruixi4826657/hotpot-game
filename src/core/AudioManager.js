@@ -58,7 +58,7 @@ export class AudioManager {
     } catch { this.ctx = null; }
   }
 
-  setVolume(v) { this.volume = v; if (this.out) this.out.gain.value = v * 0.55; this.setMusic(this.musicLevel); }
+  setVolume(v) { this.volume = v; if (this.out) this.out.gain.value = v * 0.55; }
 
   /** 音樂淡入；重複呼叫同一首不會重頭播放 */
   playMusic(k, restart = false) {
@@ -80,7 +80,7 @@ export class AudioManager {
   /** 遊戲暫停時音樂也停住 */
   holdMusic(on) { const m = this.music[this.now]; if (!m?.gain) return; if (on) m.el.pause(); else m.el.play().catch(() => {}); }
   setMusic(v) { this.musicLevel = v; const m = this.music[this.now]; if (m?.gain) this._fade(m, this._musicGain(m), 0.1); }
-  _musicGain(m) { return m.base * this.musicLevel * (this.volume / 0.7); }
+  _musicGain(m) { return m.base * this.musicLevel; } // 與音效音量互不影響
   _fade(m, to, sec) { const g = m.gain.gain, t = this.ctx.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(to, t + sec); }
 
   play(name, opt = 0) {

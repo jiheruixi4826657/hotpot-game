@@ -306,3 +306,7 @@ body:not(.playing) #unlock{top:18px;bottom:auto}
 @media(max-height:500px) and (min-width:561px){.touch #moves{grid-template-columns:repeat(3,74px)}.touch #moves button{width:74px;height:62px}.touch #moves button[data-move=jump]{height:auto}}
 
 #unlock{width:max-content}
+
+#pause label>span{display:flex;align-items:center;gap:10px;width:222px}#pause label>span input{flex:1;width:auto;min-width:0}#pause output{width:46px;text-align:right;font:900 15px/1 var(--show)}
+#pause label>select,#pause label>input{width:222px}
+@media(max-width:560px){.extras .l{display:none}#pause label>span,#pause label>select,#pause label>input{width:190px}}

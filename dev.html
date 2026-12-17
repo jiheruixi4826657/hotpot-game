@@ -95,16 +95,16 @@
     <button id="btn-start" class="go">開始上班</button>
     <button id="btn-talents" class="alt">天賦樹<small id="menu-money">0 元</small></button>
   </div>
-  <div class="extras"><button id="btn-shop">造型商店</button><button id="btn-titles">稱號收藏</button><button id="btn-practice">挑戰超級奧客</button></div>
+  <div class="extras"><button id="btn-shop">造型<span class="l">商店</span></button><button id="btn-titles">稱號<span class="l">收藏</span></button><button id="btn-practice">挑戰<span class="l">超級</span>奧客</button><button id="btn-settings">設定</button></div>
 </main>
 
 <section id="pause" class="center" hidden>
   <div class="slip">
-    <h2>休息一下</h2>
+    <h2 id="pause-title">休息一下</h2>
     <label>陰影品質<select id="opt-shadow"><option value="off">關閉</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option></select></label>
     <label>視角靈敏度<input id="opt-sens" type="range" min="0.3" max="2.5" step="0.1"></label>
-    <label>總音量<input id="opt-vol" type="range" min="0" max="1" step="0.05"></label>
-    <label>背景音樂<input id="opt-music" type="range" min="0" max="2" step="0.1"></label>
+    <label>音效<span><input id="opt-vol" type="range" min="0" max="1" step="0.05"><output id="opt-vol-n"></output></span></label>
+    <label>背景音樂<span><input id="opt-music" type="range" min="0" max="2" step="0.1"><output id="opt-music-n"></output></span></label>
     <label>顯示 FPS<select id="opt-fps"><option value="off">關閉</option><option value="on">開啟</option></select></label>
     <button id="btn-resume" class="go">回去上班</button>
     <button id="btn-quit" class="plain">回到開始畫面</button>

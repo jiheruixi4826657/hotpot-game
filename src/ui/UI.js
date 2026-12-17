@@ -20,6 +20,7 @@ export class UI {
 
   show(name) {
     for (const id of ['menu', 'pause', 'victory', 'talents', 'shop', 'titles']) $(id).hidden = id !== name;
+    if (name === 'pause') { $('pause-title').textContent = '休息一下'; $('btn-resume').textContent = '回去上班'; $('btn-quit').hidden = false; }
     $('hud').hidden = !(name === 'hud' || name === 'pause');
     $('fight').hidden = name !== 'fight';
     $('fight-result').hidden = true;
@@ -44,6 +45,8 @@ export class UI {
     $('menu-title').textContent = p.titleName;
     for (const id of ['btn-talents', 'btn-talents2']) $(id).classList.toggle('ready', p.canUpgrade);
   }
+  /** 從開始畫面打開設定：沿用暫停面板 */
+  settings() { this.show('pause'); $('hud').hidden = true; $('pause-title').textContent = '設定'; $('btn-resume').textContent = '完成'; $('btn-quit').hidden = true; }
   touchMode() { document.body.classList.add('touch'); }
   stick(s) {
     const e = $('stick'), on = s.id !== null;
