@@ -1,0 +1,146 @@
+import * as THREE from 'three';
+import { GAME } from '../config/game.js';
+
+const $ = id => document.getElementById(id);
+const V = new THREE.Vector3();
+const TYPE = { normal: '一般客人', nasty: '奧客', nice: '好客人' };
+const signed = n => (n > 0 ? '+' + n : String(n));
+
+/** HTML/CSS 介面，疊在 3D 畫面上。浮動文字與對話框重複使用固定數量的元素。 */
+export class UI {
+  constructor() {
+    this.floats = Array.from({ length: 6 }, () => this._el('float', $('world')));
+    this.bubbles = Array.from({ length: 3 }, () => this._el('bubble', $('world')));
+    this.fi = 0; this.bi = 0;
+    this.promptTable = null;
+    const s = GAME.slider;
+    $('zone-good').style.cssText = `left:${(0.5 - s.goodHalf) * 100}%;width:${s.goodHalf * 200}%`;
+    $('zone-perfect').style.cssText = `left:${(0.5 - s.perfectHalf) * 100}%;width:${s.perfectHalf * 200}%`;
+    $('goal').textContent = GAME.targetScore;
+  }
+  _el(cls, parent) { const e = document.createElement('div'); e.className = cls; e.hidden = true; parent.append(e); return { e, t: 0, life: 0 }; }
+
+  show(name) {
+    for (const id of ['menu', 'pause', 'victory']) $(id).hidden = id !== name;
+    $('hud').hidden = !(name === 'hud' || name === 'pause');
+    $('world').hidden = name !== 'hud';
+    if (name !== 'hud') $('slider').hidden = true;
+    document.body.classList.toggle('playing', name === 'hud');
+    ({ menu: $('btn-start'), pause: $('btn-resume'), victory: $('btn-again') })[name]?.focus({ preventScroll: true });
+    if (name === 'hud') document.activeElement?.blur();
+  }
+  touchMode() { document.body.classList.add('touch'); }
+  stick(s) {
+    const e = $('stick'), on = s.id !== null;
+    e.classList.toggle('on', on);
+    e.classList.toggle('run', Math.hypot(s.x, s.y) > 0.88);
+    e.style.left = on ? s.ox + 'px' : ''; e.style.top = on ? s.oy + 'px' : '';
+    $('knob').style.transform = `translate(${s.x * 52}px,${s.y * 52}px)`;
+  }
+  hideHud() { $('hud').hidden = true; this.prompt(null); }
+
+  score(st, instant) {
+    $('score').textContent = st.score;
+    const p = Math.min(1, st.score / GAME.targetScore);
+    $('bar').style.transform = `scaleX(${p})`;
+    $('meter').setAttribute('aria-valuenow', st.score);
+    if (!instant) { const e = $('score'); e.classList.remove('bump'); void e.offsetWidth; e.classList.add('bump'); }
+    const c = $('combo');
+    c.hidden = st.combo < 2;
+    c.dataset.tier = st.comboTier;
+    $('combo-n').textContent = st.combo;
+  }
+
+  comboBurst(n, tier) {
+    const e = $('burst');
+    e.dataset.tier = tier;
+    e.textContent = `${n} 連上餐！${['', '手感來了', '火力全開', '火鍋之神附身'][tier]}`;
+    e.hidden = false; e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop');
+    clearTimeout(this._b); this._b = setTimeout(() => { e.hidden = true; }, 1700);
+  }
+
+  prompt(table) {
+    const e = $('prompt');
+    this.promptTable = table;
+    $('btn-serve').disabled = !table;
+    e.hidden = !table;
+    if (table && e.dataset.type !== table.type) { e.dataset.type = table.type; $('prompt-type').textContent = TYPE[table.type]; }
+  }
+
+  slider(on, session) {
+    const e = $('slider');
+    e.hidden = !on;
+    document.body.classList.toggle('aiming', on);
+    if (!on || !session) return;
+    if (session.result) return;
+    const t = session.table.type, S = GAME.scoring[t];
+    e.dataset.result = '';
+    e.dataset.type = t;
+    $('slider-who').textContent = TYPE[t];
+    $('slider-pts').textContent = `上餐 ${signed(S.serve + S.tip)}　翻倒 ${signed(S.spill)}`;
+    $('slider-msg').textContent = document.body.classList.contains('touch') ? '方塊進紅區時，點一下畫面！' : '方塊進紅區時，按左鍵！';
+  }
+  sliderPos(p) { $('block').style.left = p * 100 + '%'; }
+  judge(r) { $('slider').dataset.result = r; $('slider-msg').textContent = { perfect: 'Perfect！完美命中', good: 'Good！穩穩上桌', miss: 'Miss！手滑了' }[r]; }
+
+  float(pos, r, i) {
+    const f = this.floats[this.fi++ % this.floats.length];
+    f.pos = pos; f.dy = i * 52; f.t = -i * 0.35; f.life = 1.7;
+    f.e.className = 'float ' + r.kind;
+    f.e.innerHTML = `<span></span><b>${signed(r.points)}</b>`;
+    f.e.firstChild.textContent = r.text;
+  }
+
+  say(customer, text, type, sec) {
+    const b = this.bubbles.find(x => x.who === customer && !x.e.hidden) || this.bubbles[this.bi++ % this.bubbles.length];
+    b.who = customer; b.t = 0; b.life = sec; b.e.textContent = text; b.e.dataset.type = type;
+  }
+
+  hush(customers) { for (const b of this.bubbles) if (customers.includes(b.who)) { b.life = 0; b.e.hidden = true; } }
+
+  clearWorld() { for (const x of [...this.floats, ...this.bubbles]) { x.life = 0; x.e.hidden = true; } this.prompt(null); $('burst').hidden = true; }
+
+  _pin(e, pos, cam, extra = '') {
+    V.copy(pos).project(cam);
+    const ok = V.z < 1 && Math.abs(V.x) < 1.15 && Math.abs(V.y) < 1.2;
+    if (ok) {
+      const x = Math.min(innerWidth - 124, Math.max(124, (V.x * 0.5 + 0.5) * innerWidth)), y = Math.max(Math.min(150, innerHeight * 0.33), (-V.y * 0.5 + 0.5) * innerHeight);
+      e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%) ${extra}`;
+    }
+    return ok;
+  }
+
+  update(dt, cam) {
+    cam.updateMatrixWorld();
+    for (const f of this.floats) {
+      if (f.life <= 0) continue;
+      f.t += dt;
+      if (f.t >= f.life) { f.life = 0; f.e.hidden = true; continue; }
+      const k = Math.max(0, f.t), pop = k < 0.18 ? 0.4 + (k / 0.18) * 0.75 : Math.max(1, 1.15 - (k - 0.18));
+      const on = f.t >= 0 && this._pin(f.e, f.pos, cam, `translateY(${(f.dy - k * 62).toFixed(1)}px) scale(${pop.toFixed(3)})`);
+      f.e.hidden = !on;
+      f.e.style.opacity = Math.min(1, (f.life - f.t) * 3);
+    }
+    for (const b of this.bubbles) {
+      if (b.life <= 0) continue;
+      b.t += dt;
+      if (b.t >= b.life || !b.who.present) { b.life = 0; b.e.hidden = true; continue; }
+      b.who.headPosition(P2); P2.y += 0.62;
+      b.e.hidden = !this._pin(b.e, P2, cam, `scale(${Math.min(1, b.t * 7).toFixed(2)})`);
+    }
+    if (this.promptTable) { P2.set(this.promptTable.x, 2.45, this.promptTable.z); this._pin($('prompt'), P2, cam); }
+  }
+
+  fps(v) { $('fps').textContent = Math.round(v) + ' FPS'; }
+
+  victory(st) {
+    const t = st.title;
+    $('v-title').textContent = t.name; $('v-note').textContent = t.note;
+    const m = Math.floor(st.seconds / 60), s = Math.floor(st.seconds % 60);
+    const rows = [['成功上餐', st.serves + ' 次'], ['Perfect', st.perfect + ' 次'], ['最高連擊', st.maxCombo], ['好客人小費', st.tips + ' 次'], ['翻倒火鍋', st.spills + ' 次'], ['其中奧客受到制裁', st.nastySpills + ' 次'], ['下班時間', `${m} 分 ${String(s).padStart(2, '0')} 秒`]];
+    $('v-rows').replaceChildren(...rows.map(([a, b]) => { const r = document.createElement('div'), k = document.createElement('dt'), d = document.createElement('dd'); k.textContent = a; d.textContent = b; r.append(k, d); return r; }));
+    $('v-score').textContent = st.score;
+    this.show('victory');
+  }
+}
+const P2 = new THREE.Vector3();

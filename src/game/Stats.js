@@ -1,0 +1,31 @@
+import { GAME } from '../config/game.js';
+
+/** 分數、連擊與統計。 */
+export class Stats {
+  constructor() { this.reset(); }
+  reset() {
+    Object.assign(this, { score: 0, serves: 0, perfect: 0, spills: 0, nastySpills: 0, tips: 0, combo: 0, maxCombo: 0, seconds: 0 });
+  }
+
+  /** 結算一次上餐，回傳各筆分數（含文字），分數不會低於 0。 */
+  settle(type, result) {
+    const S = GAME.scoring[type], out = [];
+    if (result === 'miss') {
+      this.spills++; this.combo = 0;
+      if (type === 'nasty') this.nastySpills++;
+      out.push({ text: type === 'nasty' ? '奧客受到制裁！' : '火鍋翻倒！', points: S.spill, kind: S.spill > 0 ? 'punish' : 'bad' });
+    } else {
+      this.serves++; this.combo++;
+      this.maxCombo = Math.max(this.maxCombo, this.combo);
+      if (result === 'perfect') this.perfect++;
+      out.push({ text: result === 'perfect' ? '完美上餐！' : '上餐成功！', points: S.serve, kind: result });
+      if (S.tip) { this.tips++; out.push({ text: '客人給予小費！', points: S.tip, kind: 'tip' }); }
+    }
+    for (const o of out) this.score = Math.max(0, this.score + o.points);
+    return out;
+  }
+
+  get comboTier() { return GAME.combo.tiers.filter(n => this.combo >= n).length; }
+  get won() { return this.score >= GAME.targetScore; }
+  get title() { return GAME.titles.find(t => t.when(this)); }
+}

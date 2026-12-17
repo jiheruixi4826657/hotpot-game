@@ -1,0 +1,436 @@
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { GAME } from '../config/game.js';
+import { DIALOGUES } from '../config/dialogues.js';
+import { Input, IS_TOUCH } from '../core/Input.js';
+import { CameraRig } from '../core/CameraRig.js';
+import { AssetManager } from '../core/AssetManager.js';
+import { AudioManager } from '../core/AudioManager.js';
+import { angleDelta, damp, pick, rand } from '../core/utils.js';
+import { buildRestaurant, TABLES } from '../world/Restaurant.js';
+import { buildIcons } from '../world/icons.js';
+import { Player } from '../characters/Player.js';
+import { Character } from '../characters/Character.js';
+import { LOOKS } from '../characters/looks.js';
+import { lookGeometry } from '../characters/Customer.js';
+import { TableSlot } from './TableSlot.js';
+import { ServeSlider } from './ServeSlider.js';
+import { Stats } from './Stats.js';
+import { Effects } from './Effects.js';
+
+const V = new THREE.Vector3();
+const IN_GAME = new Set(['playing', 'aim', 'hold', 'resolve']);
+
+/**
+ * 遊戲主控。狀態流程：
+ * loading → menu → playing ⇄ aim（滑軌）→ hold（顯示判定）→ resolve（上餐或翻倒）→ playing … → victory
+ * 任何遊戲中狀態都可以進入 paused 再回來。
+ */
+export class Game {
+  constructor(canvas, ui) {
+    this.ui = ui;
+    this.state = 'loading';
+    this.time = 0;
+    this.manual = false; // 測試時由外部呼叫 step()
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = 0.98;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color('#1b1a20');
+    this.camera = new THREE.PerspectiveCamera(GAME.camera.fov, 1, 0.1, 60);
+    this.audio = new AudioManager();
+    this.assets = new AssetManager();
+    this.input = new Input(canvas);
+    this.slider = new ServeSlider();
+    this.stats = new Stats();
+    this.clock = { last: 0, acc: 0, frames: 0, fps: 60 };
+    this.pixelRatio = Math.min(window.devicePixelRatio || 1, IS_TOUCH ? GAME.quality.maxPixelRatioTouch : GAME.quality.maxPixelRatio);
+    this._resize = () => this.resize();
+    window.addEventListener('resize', this._resize);
+    this.resize();
+  }
+
+  async init(onProgress) {
+    await this.assets.load(onProgress);
+    this.audio.load();
+    const pm = new THREE.PMREMGenerator(this.renderer), env = new RoomEnvironment();
+    this.scene.environment = pm.fromScene(env, 0.04).texture;
+    this.scene.environmentIntensity = 0.32;
+    env.dispose?.(); pm.dispose();
+
+    this.world = buildRestaurant(this.scene, this.assets);
+    this.skin = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.68, side: THREE.DoubleSide });
+    this.player = new Player(this.scene, this.skin, this.world.collision, this.assets);
+    this.player.onStep = run => { this.audio.play('step'); if (run > 0.5 && this.player.hasPot && Math.random() < 0.6) this.fx.dribble(this.player.pot.group.getWorldPosition(V), this.player.vel); };
+    const iconMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, emissive: '#ffffff', emissiveIntensity: 0 });
+    const icons = buildIcons();
+    this.tables = TABLES.map(layout => new TableSlot(this.scene, this.skin, this.assets, icons, layout));
+    for (const t of this.tables) { t.onArrive = s => this.greet(s); t.icon.material = iconMat; t.onLeave = s => { for (const c of s.guests) for (let i = 0; i < 5; i++) this.fx.puff(c.group.position.x + rand(-0.2, 0.2), 0.5 + i * 0.2, c.group.position.z + rand(-0.2, 0.2), 0.5, 0.6, 0.3); }; }
+    this.chef = new Character(lookGeometry(LOOKS.chef), this.skin);
+    this.chef.group.position.set(-4.5, 0, -8.1);
+    this.scene.add(this.chef.group);
+    this.fx = new Effects(this.scene);
+    this.rig = new CameraRig(this.camera, this.world.collision);
+    this.setShadow(GAME.quality.default);
+
+    this.input.onClick = () => this.click();
+    this.input.onLockLost = () => this.pause();
+    this.input.onEscape = () => this.pause();
+    this.input.tapNow = () => this.state === 'aim';
+    this.input.onStick = s => this.ui.stick(s);
+    this.input.onTouchMode = () => this.ui.touchMode();
+    if (this.input.touch) this.ui.touchMode();
+    this.resetWorld();
+    this.toMenu();
+    this.resize();
+    this.renderer.compile(this.scene, this.camera);
+    this.renderer.setAnimationLoop(now => this.frame(now));
+  }
+
+  // ───────── 流程 ─────────
+  toMenu() {
+    this.state = 'menu';
+    this.player.faceYaw = this.player.yaw = 0.12;
+    this.ui.show('menu');
+  }
+
+  resetWorld() {
+    this.stats.reset();
+    this.slider.cancel();
+    this.session = null;
+    this.active = null;
+    this.events = [];
+    this.talkIn = 3;
+    this.slow = 1;
+    this.fx.reset();
+    this.ui.clearWorld();
+    this.player.reset();
+    this.tables.forEach(t => { t.arrive(); });
+  }
+
+  start() {
+    this.audio.unlock(); this.audio.play('click');
+    this.resetWorld();
+    this.rig.snap(this.player.pos, 0);
+    this.state = 'playing';
+    this.greetAt = -9;
+    this.after(0.7, () => { const t = this.tables.find(x => x.type === 'nasty' && x.waiting); if (t) this.greet(t); }); // 開場就有奧客
+    this.ui.show('hud');
+    this.ui.score(this.stats, true);
+    this.input.lockFailed = false;
+    this.input.takeLook(0);
+    this.input.lock();
+  }
+
+  pause() {
+    if (!IN_GAME.has(this.state)) return;
+    this.resumeTo = this.state;
+    this.state = 'paused';
+    this.input.keys.clear();
+    this.input.releaseTouch();
+    this.input.unlock();
+    this.ui.show('pause');
+  }
+
+  resume() {
+    if (this.state !== 'paused') return;
+    this.state = this.resumeTo;
+    if (this.state === 'aim') this.slider.age = 0;
+    this.ui.show('hud');
+    this.ui.slider(this.state === 'aim' || this.state === 'hold', this.session);
+    this.input.takeLook(0);
+    this.input.lock();
+  }
+
+  quitToMenu() { this.input.unlock(); this.resetWorld(); this.toMenu(); }
+
+  win() {
+    this.state = 'victory';
+    this.session = null;
+    this.events = [];
+    this.active = null;
+    this.slow = 1;
+    this.player.stop(); this.player.play('victory');
+    this.ui.slider(false);
+    this.ui.hideHud();
+    this.rig.swingTo = 0;
+    this.audio.play('victory');
+    this.fx.confetti(this.player.pos, 90);
+    this.confettiIn = 1.2;
+    this.after(0.9, () => { this.input.unlock(); this.ui.victory(this.stats); });
+  }
+
+  after(sec, fn) { this.events.push({ t: sec, fn }); }
+
+  /** 奧客入座的警示音；短時間內連續出現只播一次 */
+  greet(table) {
+    if (table.type !== 'nasty' || !IN_GAME.has(this.state) || this.time - this.greetAt < 2.5) return;
+    this.greetAt = this.time;
+    this.audio.play('nastyArrive');
+  }
+
+  // ───────── 上餐 ─────────
+  click() {
+    if (!IN_GAME.has(this.state)) return;
+    const i = this.input;
+    if (!i.touch && !i.locked && (!i.lockFailed || (this._retry = (this._retry || 0) + 1) <= 2)) i.lock();
+    if (this.state === 'playing' && this.active) this.beginServe(this.active);
+    else if (this.state === 'aim') {
+      const r = this.slider.press();
+      if (r) this.judge(r);
+    }
+  }
+
+  nearestTable() {
+    let best = null, bd = GAME.interact.radius;
+    for (const t of this.tables) {
+      if (!t.waiting) continue;
+      const d = Math.hypot(t.x - this.player.pos.x, t.z - this.player.pos.z);
+      if (d < bd) { bd = d; best = t; }
+    }
+    return best;
+  }
+
+  beginServe(table) {
+    this.session = { table, result: null, settled: false };
+    table.state = 'busy';
+    this.state = 'aim';
+    this.player.stop(); this.player.face(table.x, table.z); this.player.play('aim');
+    this.slider.start();
+    this.input.releaseTouch();
+    // 鏡頭若在店員正後方，繞到側面讓火鍋看得見
+    const d = angleDelta(this.player.faceYaw + Math.PI, this.rig.yaw), want = 0.72;
+    this.rig.swingTo = Math.abs(d) < want ? (d < 0 ? -want - d : want - d) : 0;
+    this.ui.prompt(null);
+    this.ui.slider(true, this.session);
+    this.audio.play('click');
+  }
+
+  judge(result) {
+    this.session.result = result;
+    this.state = 'hold';
+    this.ui.judge(result);
+    this.audio.play('click');
+    this.after(GAME.slider.resultHold, () => this.resolve());
+  }
+
+  resolve() {
+    const s = this.session, t = s.table, miss = s.result === 'miss';
+    this.state = 'resolve';
+    this.ui.slider(false);
+    if (miss) this.splashGuests(s);
+    else { this.player.play('serve'); t.serveFrom(this.player.takePot()); this.after(0.46, () => this.impact(s)); }
+    this.after(miss ? 1.8 : 0.95, () => {
+      this.player.play('move'); this.player.refill();
+      this.session = null;
+      this.rig.swingTo = 0;
+      this.state = 'playing';
+    });
+  }
+
+  /** 失誤：店員站穩，把整鍋湯往同桌每位客人身上潑 */
+  splashGuests(s) {
+    const t = s.table, nasty = t.type === 'nasty', P = this.player;
+    this.audio.play('spill');
+    P.play('spill', nasty);
+    for (let k = 0; k < 4; k++) this.after(0.27 + k * 0.035, () => {
+      const from = P.emptyPot(); from.y += 0.12;
+      for (const c of t.guests) { c.headPosition(V); V.y += 0.12; this.fx.jet(from, V, 0.33, t.guests.length > 1 ? 13 : 20); }
+    });
+    if (nasty) this.after(0.36, () => { t.throwPot(P.pot.group.getWorldPosition(new THREE.Vector3())); P.pot.group.visible = false; });
+    this.after(nasty ? 0.72 : 0.62, () => this.impact(s));
+  }
+
+  /** 鍋子落點：唯一會加減分的地方 */
+  impact(s) {
+    if (s.settled) return;
+    s.settled = true;
+    const t = s.table, miss = s.result === 'miss', type = t.type, before = this.stats.comboTier;
+    const results = this.stats.settle(type, s.result);
+    const at = t.pot.group.position;
+    if (miss) {
+      t.spilled();
+      for (const c of t.guests) { c.headPosition(V); V.y += 0.1; this.fx.splash(V, type === 'nasty' ? 0.8 : 0.62); }
+      const P = this.player.pos, dx = t.x - P.x, dz = t.z - P.z, l = Math.hypot(dx, dz) || 1;
+      this.fx.puddle(P.x + (dx / l) * 0.5 + (dz / l) * 0.5, P.z + (dz / l) * 0.5 + (dx / l) * 0.5);
+      if (type === 'nasty') this.slow = 0.3;
+      this.rig.shake = type === 'nasty' ? 1.2 : 0.7;
+      this.audio.play('customerSplash');
+    } else {
+      t.served();
+      for (let i = 0; i < 6; i++) this.fx.puff(t.hob.x + rand(-0.2, 0.2), 1, t.hob.z + rand(-0.2, 0.2), 0.5, 0.5);
+      this.fx.sparkle(at, s.result === 'perfect' ? 30 : 12, s.result === 'perfect' ? 4 : 2.6);
+      this.audio.play(s.result === 'perfect' ? 'perfect' : 'serve');
+      if (type === 'nice') { this.fx.coinsFrom(t.lead.headPosition(V)); this.audio.play('customerNice'); this.after(0.75, () => this.audio.play('tip')); }
+    }
+    V.copy(t.center); V.y += miss ? 0.9 : 0.75;
+    results.forEach((r, i) => this.ui.float(V.clone().add(new THREE.Vector3(0, i * 0.02, 0)), r, i));
+    this.ui.hush(t.guests);
+    this.ui.say(t.lead, pick(DIALOGUES[type][miss ? 'spill' : 'serve']), type, 2.6);
+    this.talkIn = Math.max(this.talkIn, 4);
+    this.ui.score(this.stats);
+    const tier = this.stats.comboTier;
+    if (tier > before) { this.audio.play('combo', tier); this.ui.comboBurst(this.stats.combo, tier); this.fx.sparkle(this.player.pos, 16 + tier * 14, 4 + tier); if (tier === 3) this.fx.confetti(this.player.pos, 70); }
+    if (this.stats.won) this.win();
+  }
+
+  // ───────── 每影格 ─────────
+  frame(now) {
+    const raw = (now - this.clock.last) / 1000;
+    this.clock.last = now;
+    if (this.manual) return;
+    this.measure(raw);
+    this.step(Math.min(raw, 0.05));
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  step(realDt) {
+    const paused = this.state === 'paused';
+    const look = this.input.takeLook(realDt);
+    if (paused) return;
+    this.slow = damp(this.slow, 1, 2.6, realDt); // 奧客被制裁的慢動作
+    const dt = realDt * Math.min(1, this.slow + 0.02);
+    this.time += dt;
+    const time = this.time, S = this.state, P = this.player;
+    const inGame = IN_GAME.has(S);
+    if (inGame) this.stats.seconds += realDt;
+
+    // 延遲事件；狀態在事件中可能改變（例如勝利會清空佇列）
+    for (const e of [...this.events]) { e.t -= dt; if (e.t <= 0 && this.events.includes(e)) { this.events.splice(this.events.indexOf(e), 1); e.fn(); } }
+    this.slider.update(S === 'aim' ? dt : 0);
+
+    if (S === 'playing') this.rig.look(look.x, look.y); // 滑軌判定期間不吃滑鼠位移
+    P.update(dt, S === 'playing' ? this.input.axis() : null, this.rig.yaw, time);
+
+    this.active = this.state === 'playing' ? this.nearestTable() : null;
+    const focus = this.active || this.session?.table;
+    for (const t of this.tables) t.update(dt, time, P.pos, this.rig.yaw, t === focus, this.camera.position);
+    this.updateChef(dt, time);
+    this.world.update(time);
+    this.emitSteam(dt);
+    this.dripGuests(dt);
+    if (inGame) this.fx.aura(this.stats.comboTier, P.pos, time, dt);
+    this.fx.showRing(this.active, dt, time);
+    this.fx.update(dt, P.pos);
+    if (inGame) this.talk(dt);
+
+    this.updateCamera(realDt);
+    // 攝影機貼到客人時先隱藏，避免看到模型內部
+    const cp = this.camera.position, busy = this.session?.table;
+    for (const t of this.tables) for (const c of t.seats) if (c.present) c.group.visible = Math.hypot(c.group.position.x - cp.x, (cp.y - 1.15) * 0.8, c.group.position.z - cp.z) > (busy && busy !== t ? 2.5 : 0.65);
+    this.ui.prompt(this.state === 'playing' ? this.active : null);
+    if (this.slider.active) this.ui.sliderPos(this.slider.pos);
+    this.ui.update(realDt, this.camera);
+  }
+
+  updateCamera(dt) {
+    const P = this.player.pos;
+    if (this.state === 'menu') {
+      const a = Math.sin(this.time * 0.35) * 0.16, narrow = this.camera.aspect < 1;
+      this.camera.position.set(P.x - 0.3 + Math.sin(a) * 2.6, 1.5, P.z + 2.75);
+      V.set(P.x - (narrow ? 0.2 : 0.95), narrow ? 0.22 : 1.08, P.z);
+      this.camera.lookAt(V);
+    } else if (this.state === 'victory') {
+      this.confettiIn -= dt;
+      if (this.confettiIn < 0) { this.confettiIn = 1.6; this.fx.confetti(P, 36); }
+      this.rig.yaw += dt * 0.35;
+      this.rig.pitch = damp(this.rig.pitch, 0.16, 3, dt);
+      this.player.faceYaw = this.rig.yaw + this.rig.swing;
+      this.rig.update(dt, P, 0.78, 1.05);
+      if (this.camera.aspect > 1) this.camera.translateX(-0.75);
+    } else {
+      const t = this.session?.table;
+      V.copy(P);
+      if (t) { const k = this.camera.aspect < 0.8 ? 0.92 : 0.5; V.x = P.x + (t.x - P.x) * k; V.z = P.z + (t.z - P.z) * k; }
+      const wide = this.camera.aspect < 0.8 ? 1.18 : 1;
+      this._zoom = damp(this._zoom ?? 1, (t ? (wide > 1 ? 0.92 : 0.8) : 1) * wide, 6, dt);
+      this._h = damp(this._h ?? 1.5, t ? 1.2 : GAME.camera.height, 6, dt);
+      this._f ??= new THREE.Vector3().copy(P);
+      this._f.lerp(V, 1 - Math.exp(-(t || this._f.distanceTo(V) > 0.4 ? 8 : 30) * dt));
+      this.rig.update(dt, t ? this._f : (this._f.distanceTo(P) > 0.35 ? this._f : P), this._zoom, this._h);
+    }
+  }
+
+  updateChef(dt, t) {
+    const c = this.chef, s = Math.sin(t * 3.2), k = Math.cos(t * 3.2);
+    c.begin();
+    c.set('chest', 0.1, s * 0.12, 0); c.set('head', 0.05, Math.sin(t * 0.6) * 0.5, 0);
+    c.set('armR', -1.0 + s * 0.14, 0, -0.1 + k * 0.16); c.set('foreR', -0.8 + k * 0.14);
+    c.set('armL', -0.8, 0, 0.15); c.set('foreL', -0.9);
+    c.setFace(this.state === 'resolve' && this.session?.result === 'miss' ? 'shock' : 'happy');
+    c.apply(dt, 10);
+  }
+
+  emitSteam(dt) {
+    this._steam = (this._steam || 0) + dt * 22;
+    while (this._steam > 1) {
+      this._steam--;
+      const src = this._src = ((this._src || 0) + 1) % 12;
+      if (src < 8) { const t = this.tables[src]; if (t.state === 'eating' && t.flight?.t > 0.4) this.fx.puff(t.hob.x + rand(-0.14, 0.14), 1.0, t.hob.z + rand(-0.14, 0.14), 0.32, 0.34); }
+      else if (src < 10) { if (this.player.hasPot && this.player.trayRig.visible) { this.player.pot.group.getWorldPosition(V); this.fx.puff(V.x + rand(-0.1, 0.1), V.y + 0.2, V.z + rand(-0.1, 0.1), 0.24, 0.26); } }
+      else { const p = pick(this.world.steamPoints); this.fx.puff(p[0] + rand(-0.2, 0.2), p[1], p[2], 0.5, 0.4, 0.7); }
+    }
+  }
+
+  /** 被潑到的客人持續滴湯、冒熱氣 */
+  dripGuests(dt) {
+    for (const t of this.tables) for (const c of t.seats) {
+      if (!c.present || c.wet <= 0 || Math.random() > dt * 16) continue;
+      c.headPosition(V);
+      const a = Math.random() * 6.283;
+      this.fx.drop(V.x + Math.cos(a) * 0.26, V.y + rand(0.05, 0.25), V.z + Math.sin(a) * 0.26, 0, 0, 0, rand(0.016, 0.03), Math.random() < 0.5 ? '#ee6a1e' : '#ff8a35', 0.7);
+      if (Math.random() < 0.35) this.fx.puff(V.x, V.y + 0.5, V.z, 0.35, 0.4);
+    }
+  }
+
+  talk(dt) {
+    this.talkIn -= dt;
+    if (this.talkIn > 0) return;
+    this.talkIn = rand(...GAME.dialogue.interval);
+    this.camera.getWorldDirection(V);
+    const c = this.camera.position;
+    const near = this.tables.filter(t => t.waiting && (t.x - c.x) * V.x + (t.z - c.z) * V.z > 1 && Math.hypot(t.x - this.player.pos.x, t.z - this.player.pos.z) < GAME.dialogue.maxDistance);
+    if (near.length) { const t = pick(near); this.ui.say(t.lead, pick(DIALOGUES[t.type].wait), t.type, GAME.dialogue.seconds); }
+  }
+
+  // ───────── 畫質 ─────────
+  setShadow(level) {
+    const size = GAME.quality.shadow[level], sh = this.world.sun.shadow;
+    this.shadowLevel = level;
+    this.world.sun.castShadow = size > 0;
+    if (size && sh.mapSize.x !== size) { sh.mapSize.set(size, size); sh.map?.dispose(); sh.map = null; }
+  }
+
+  resize() {
+    const w = window.innerWidth || 1, h = window.innerHeight || 1;
+    this.camera.aspect = w / h;
+    this.camera.fov = w / h < 0.8 ? 76 : w / h < 1 ? 68 : GAME.camera.fov; // 手機直拿時放寬視野
+    this.camera.updateProjectionMatrix();
+    this.renderer.setPixelRatio(this.pixelRatio);
+    this.renderer.setSize(w, h, false);
+    if (this.fx) this.fx.steamMat.uniforms.uScale.value = (h * this.pixelRatio) / (2 * Math.tan((this.camera.fov * Math.PI) / 360));
+  }
+
+  /** 統計 FPS；持續偏低時逐步降低解析度以維持流暢 */
+  measure(raw) {
+    const c = this.clock;
+    if (raw > 0.5) return;
+    c.acc += raw; c.frames++;
+    if (c.acc < 1.5) return;
+    c.fps = c.frames / c.acc; c.acc = c.frames = 0;
+    this.ui.fps(c.fps);
+    if (!GAME.quality.adaptive || document.hidden) return;
+    if (c.fps < 48 && this.pixelRatio > GAME.quality.minPixelRatio) { this.pixelRatio = Math.max(GAME.quality.minPixelRatio, this.pixelRatio - 0.2); this.resize(); }
+  }
+
+  dispose() {
+    this.renderer.setAnimationLoop(null);
+    window.removeEventListener('resize', this._resize);
+    this.input.dispose();
+    this.scene.traverse(o => { o.geometry?.dispose(); for (const m of [].concat(o.material || [])) { m.map?.dispose(); m.dispose(); } });
+    this.scene.environment?.dispose();
+    this.renderer.dispose();
+  }
+}

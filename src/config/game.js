@@ -1,0 +1,75 @@
+/** 遊戲平衡與手感參數：想調難度、速度、分數，只改這個檔案。 */
+export const GAME = {
+  targetScore: 200,
+
+  /** 店名會出現在門簾、玻璃門、菜單；tagline 出現在門簾與桌上立牌 */
+  shop: { name: '翻桌', tagline: '鍋物職人' },
+
+  /** 計分表：serve = 正常上餐、tip = 額外小費、spill = 翻倒 */
+  scoring: {
+    normal: { serve: 2, tip: 0, spill: -1 },
+    nasty: { serve: 2, tip: 0, spill: 10 },
+    nice: { serve: 2, tip: 10, spill: -1 },
+  },
+
+  customers: {
+    weights: { normal: 0.6, nasty: 0.2, nice: 0.2 }, // 生成機率
+    companionChance: 0.55,   // 同桌第二位客人的機率
+    eatSeconds: [11, 18],    // 上餐成功後的用餐時間
+    reactSeconds: 4.2,       // 翻倒後的反應時間
+    respawnSeconds: [2, 4.5],// 空桌多久後來新客人
+  },
+
+  player: {
+    walkSpeed: 3.3,
+    runSpeed: 6.2,
+    accel: 14,       // 速度趨近係數（越大越跟手）
+    turn: 13,        // 轉身平滑係數
+    radius: 0.34,
+    start: [0, 3.4],
+    startYaw: Math.PI,
+  },
+
+  interact: { radius: 2.05 },  // 與餐桌中心的距離（公尺）
+
+  slider: {
+    sweepSeconds: 1.2,      // 方塊從一端滑到另一端的秒數
+    speedJitter: 0.14,      // 每次啟動的速度隨機幅度
+    goodHalf: 0.115,        // 紅色區域半寬（軌道長度 = 1）
+    perfectHalf: 0.034,     // 完美區域半寬
+    armDelay: 0.22,         // 開啟後忽略點擊的時間，避免連點誤判
+    resultHold: 0.42,       // 停住方塊、顯示判定的時間
+  },
+
+  camera: {
+    distance: 4.3, minDistance: 0.9, height: 1.5,
+    pitch: 0.33, minPitch: -0.04, maxPitch: 1.05,
+    sensitivity: 0.0023, follow: 16, fov: 55,
+  },
+
+  combo: { tiers: [3, 5, 10] },
+
+  dialogue: { interval: [5, 9], maxDistance: 10, seconds: 2.8 },
+
+  particles: { drops: 340, steam: 130, coins: 28, puddles: 8 },
+
+  quality: {
+    default: 'medium',
+    shadow: { off: 0, low: 1024, medium: 2048, high: 4096 },
+    defaultTouch: 'low',    // 手機預設的陰影品質
+    maxPixelRatio: 2,
+    maxPixelRatioTouch: 1.6,
+    minPixelRatio: 0.7,
+    adaptive: true,         // FPS 偏低時自動降低解析度
+  },
+
+  /** 勝利稱號：由上到下，第一個符合的就是結果。 s = 統計資料 */
+  titles: [
+    { name: '火鍋戰神', note: '該端的穩穩端，該翻的精準翻。', when: s => s.perfect >= 6 && s.nastySpills >= 3 && s.spills === s.nastySpills },
+    { name: '奧客剋星', note: '奧客看到你都自動排隊、自備環保袋。', when: s => s.nastySpills >= 6 },
+    { name: '小費收割機', note: '笑容就是你的第二份薪水。', when: s => s.tips >= 8 },
+    { name: '端鍋高手', note: '鍋子在你手上，比在桌上還穩。', when: s => s.serves >= 8 && s.serves / (s.serves + s.spills - s.nastySpills) >= 0.85 },
+    { name: '地板湯底研發師', note: '今天的地板，是麻辣鴛鴦口味。', when: s => s.spills - s.nastySpills >= 8 },
+    { name: '服務業菜鳥', note: '沒關係，店長年輕時也翻過三十鍋。', when: () => true },
+  ],
+};
