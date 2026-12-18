@@ -36,6 +36,17 @@ export class Progress {
     store.set('progress', JSON.stringify({ v: 2, money: this.money, owned: [...this.owned], skins: [...this.skins], wear: this.wear, titles: [...this.titles], title: this.title, days: this.days, metBoss: this.metBoss, mode: this.mode, helpers: [...this.helpers], resting: [...this.resting], bond: this.bond, told: this.told }));
   }
 
+  // ── 上班中途存檔 ──
+  /** 尚未下班的那一局；沒有或損壞時回傳 null */
+  get shift() {
+    try {
+      const d = JSON.parse(store.get('shift', 'null'));
+      return d && Number.isFinite(d.stats?.score) && GAME.modes[d.mode] ? d : null;
+    } catch { return null; }
+  }
+  saveShift(stats, saves) { const { boss, ...rest } = stats; store.set('shift', JSON.stringify({ mode: this.mode, saves, stats: rest })); }
+  clearShift() { store.del('shift'); }
+
   // ── 造型 ──
   ownsSkin(id) { return this.skins.has(id) || skinById(id)?.cost === 0; }
   /** 沒有就購買，買好直接穿上；回傳是否成功 */

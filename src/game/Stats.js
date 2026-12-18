@@ -7,6 +7,13 @@ export class Stats {
     Object.assign(this, { score: 0, serves: 0, perfect: 0, spills: 0, nastySpills: 0, turned: 0, tips: 0, combo: 0, maxCombo: 0, seconds: 0, wage: 0, level: 0, jumps: 0, vips: 0, darkServes: 0, gasFixed: 0, helped: 0, boss: null });
   }
 
+  /** 從存檔還原，只接受已知的數字欄位 */
+  restore(d) {
+    this.reset();
+    for (const k of Object.keys(this)) if (k !== 'boss' && Number.isFinite(d[k])) this[k] = Math.max(0, d[k]);
+    this.level = Math.min(GAME.levels.length - 1, Math.floor(this.level));
+  }
+
   /** 結算一次上餐，回傳各筆分數（含文字），分數不會低於 0。 */
   settle(type, result, punish = 0) {
     const S = GAME.scoring[type], out = [];

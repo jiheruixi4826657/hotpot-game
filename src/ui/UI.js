@@ -43,6 +43,10 @@ export class UI {
   wallet(p) {
     for (const id of ['menu-money', 'v-money']) $(id).textContent = p.money + ' 元';
     $('menu-title').textContent = p.titleName;
+    const last = p.shift; // 有沒做完的班就改成「繼續上班」
+    $('btn-start').replaceChildren(last ? '繼續上班' : '開始上班');
+    if (last) { const s = document.createElement('small'); s.textContent = `${last.stats.score} 分・${GAME.modes[last.mode].name}`; $('btn-start').append(s); }
+    $('btn-fresh').hidden = !last; $('btn-fresh').textContent = '重來'; $('btn-fresh').dataset.ask = '';
     for (const b of document.querySelectorAll('#modes button')) b.classList.toggle('on', b.dataset.mode === p.mode);
     for (const id of ['btn-talents', 'btn-talents2']) $(id).classList.toggle('ready', p.canUpgrade);
   }

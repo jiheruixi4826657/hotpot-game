@@ -196,19 +196,40 @@ export class Game {
     });
   }
 
-  start() {
+  /** 自動存下這一局；還沒有任何成績時不存 */
+  saveShift() {
+    const s = this.stats;
+    if (!this.onShift || !(s.score || s.serves || s.spills || s.turned)) return;
+    this.progress.saveShift(s, this.saves);
+    this._saved = `${s.score}/${s.serves}/${s.spills}/${s.turned}`; this._saveIn = 5;
+  }
+  /** 成績有變化立刻存，其餘每 5 秒存一次 */
+  autosave(dt) {
+    const s = this.stats;
+    if (!this.onShift) return;
+    this._saveIn = (this._saveIn ?? 5) - dt;
+    if (this._saveIn <= 0 || this._saved !== `${s.score}/${s.serves}/${s.spills}/${s.turned}`) this.saveShift();
+  }
+
+  /** resume：接續上次沒做完的班 */
+  start(resume = false) {
+    const last = resume ? this.progress.shift : null;
     this.audio.unlock();
+    if (last) this.progress.setMode(last.mode); else this.progress.clearShift();
     this.resetWorld(true);
+    if (last) { this.stats.restore(last.stats); if (Number.isFinite(last.saves)) this.saves = last.saves; this.applyLevel(); }
+    this.onShift = true; this._saved = null;
     this.rig.snap(this.player.pos, 0);
     this.state = 'entry';
     this.entryT = 0;
     this.player.pos.z = 6.6;
-    this.progress.days++; this.progress.save();
-    this.ui.card(`第 ${this.progress.days} 天上班`, this.progress.titleName ? `「${this.progress.titleName}」報到！` : '新人報到！');
+    if (!last) { this.progress.days++; this.progress.save(); }
+    if (last) this.ui.card('歡迎回來', `從 ${this.stats.score} 分繼續`);
+    else this.ui.card(`第 ${this.progress.days} 天上班`, this.progress.titleName ? `「${this.progress.titleName}」報到！` : '新人報到！');
     this.ui.cine(true);
     this.ui.show('hud');
     this.ui.score(this.stats, true);
-    this.ui.earned(0);
+    this.ui.earned(this.stats.wage);
     this.input.lockFailed = false;
     this.input.takeLook(0);
     this.input.lock();
@@ -253,6 +274,7 @@ export class Game {
     this.ui.clearWorld(); this.ui.slider(false); this.ui.prompt(null);
     this.progress.metBoss = true; this.progress.save();
     this.state = 'fight';
+    this.saveShift();
     this.input.releaseTouch();
     this.boss.begin(practice);
     this.ui.show('fight');
@@ -260,6 +282,7 @@ export class Game {
 
   /** 從開始畫面直接練習（沒有獎金） */
   practice() {
+    this.onShift = false;
     this.audio.unlock();
     this.resetWorld();
     this.input.lockFailed = false; this.input.takeLook(0); this.input.lock();
@@ -301,10 +324,11 @@ export class Game {
     this.input.lock();
   }
 
-  quitToMenu() { this.input.unlock(); this.resetWorld(); this.toMenu(); }
+  quitToMenu() { this.saveShift(); this.onShift = false; this.input.unlock(); this.resetWorld(); this.toMenu(); }
 
   win() {
     this.state = 'victory';
+    this.onShift = false; this.progress.clearShift(); // 已下班，這一局結清
     this.session = null;
     this.events = [];
     this.active = null;
@@ -532,7 +556,7 @@ export class Game {
     if (this.state === 'playing' && this.stats.won) { if (GAME.boss.enabled) this.startBoss(); else this.win(); } // 幫手湊滿分數時
     this.fx.showRing(this.active, dt, time);
     this.fx.update(dt, P.pos);
-    if (inGame) this.talk(dt);
+    if (inGame) { this.talk(dt); this.autosave(realDt); }
 
     if (this.state === 'fight') this.boss.update(dt, this.input.axis(), time);
     else if (this.state !== 'fightover' && this.state !== 'entry') this.updateCamera(realDt);

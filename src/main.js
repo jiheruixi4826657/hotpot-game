@@ -24,7 +24,20 @@ async function boot() {
     game.audio.unlock(); game.audio.play('ui');
   }, true);
 
-  $('btn-start').onclick = () => game.start();
+  $('btn-start').onclick = () => game.start(!!game.progress.shift);
+  // 放棄存檔重來：按兩下才算，避免誤觸
+  let askT;
+  $('btn-fresh').onclick = e => {
+    const b = e.currentTarget;
+    if (b.dataset.ask) { clearTimeout(askT); game.start(); return; }
+    b.dataset.ask = '1'; b.textContent = '確定？';
+    clearTimeout(askT); askT = setTimeout(() => { b.dataset.ask = ''; b.textContent = '重來'; }, 3000);
+  };
+  // 關閉分頁、切到別的 App 時也存一次
+  addEventListener('pagehide', () => game.saveShift());
+  document.addEventListener('visibilitychange', () => { if (document.hidden) game.saveShift(); });
+  navigator.storage?.persist?.().catch(() => {}); // 請瀏覽器盡量不要自動清掉存檔
+  $('save-note').textContent = store.works ? '進度會自動存在這台裝置的瀏覽器' : '這個瀏覽器無法存檔，關閉後進度會消失（無痕模式？）';
   $('btn-again').onclick = () => game.start();
   // 天賦樹：從開始畫面或結算畫面進入，返回原本的畫面
   let from = 'menu';
