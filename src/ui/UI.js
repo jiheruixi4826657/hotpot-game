@@ -19,7 +19,7 @@ export class UI {
   _el(cls, parent) { const e = document.createElement('div'); e.className = cls; e.hidden = true; parent.append(e); return { e, t: 0, life: 0 }; }
 
   show(name) {
-    for (const id of ['menu', 'pause', 'victory', 'talents', 'shop', 'titles']) $(id).hidden = id !== name;
+    for (const id of ['menu', 'pause', 'victory', 'talents', 'shop', 'titles', 'bosses']) $(id).hidden = id !== name;
     if (name === 'pause') { $('pause-title').textContent = '休息一下'; $('btn-resume').textContent = '回去上班'; $('btn-quit').hidden = false; }
     $('hud').hidden = !(name === 'hud' || name === 'pause');
     $('fight').hidden = name !== 'fight';
@@ -30,7 +30,7 @@ export class UI {
     $('world').hidden = name !== 'hud' && name !== 'fight';
     if (name !== 'hud') $('slider').hidden = true;
     document.body.classList.toggle('playing', name === 'hud' || name === 'fight');
-    ({ menu: $('btn-start'), pause: $('btn-resume'), victory: $('btn-again'), talents: $('tt-back'), shop: $('shop-back'), titles: $('titles-back') })[name]?.focus({ preventScroll: true });
+    ({ menu: $('btn-start'), pause: $('btn-resume'), victory: $('btn-again'), talents: $('tt-back'), shop: $('shop-back'), titles: $('titles-back'), bosses: $('bosses-back') })[name]?.focus({ preventScroll: true });
     if (name === 'hud' || name === 'fight') document.activeElement?.blur();
   }
   /** 紅區寬度會隨難度與天賦改變 */
@@ -83,16 +83,20 @@ export class UI {
     clearTimeout(this._u); this._u = setTimeout(() => { e.hidden = true; }, 4200);
   }
   // ── 對打 ──
-  fightBegin(practice) { $('fight-result').hidden = true; $('fight-mode').textContent = practice ? '練習' : '最終對決'; }
+  fightBegin(practice, def) { this.def = def; $('boss-name').textContent = def.name; $('fight-result').hidden = true; $('fight-mode').textContent = practice ? '練習' : '最終對決'; }
   fightEnd() { this.card(null); }
   /** 連擊數；0 時收起 */
   hits(n) { const e = $('hits'); e.hidden = n < 2; if (n < 2) return; $('hits-n').textContent = n; e.dataset.hot = n >= 10 ? 2 : n >= 5 ? 1 : 0; e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); }
-  flash() { const e = $('flash'); e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); }
+  /** 被閃光燈閃到：畫面短暫泛白 */
+  dazzle() { const e = $('flash'); e.classList.remove('pop', 'soft'); void e.offsetWidth; e.classList.add('soft'); }
+  flash() { $('flash').classList.remove('soft'); const e = $('flash'); e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); }
   fight(P, B, mods) {
     $('rage').style.transform = `scaleX(${P.rage / 100})`; const full = P.rage >= 100;
     if (this._full !== full) { this._full = full; $('btn-ult').classList.toggle('full', full); }
-    const set = (id, hp) => { $(id).style.transform = `scaleX(${hp / 100})`; $(id + '-n').textContent = Math.ceil(hp); $(id).classList.toggle('low', hp <= 30); };
-    set('hp-p', P.hp); set('hp-b', B.hp);
+    const set = (id, hp, max = 100) => { $(id).style.transform = `scaleX(${hp / max})`; $(id + '-n').textContent = Math.ceil(hp); $(id).classList.toggle('low', hp / max <= 0.3); };
+    const bad = P.weak > 0 ? `攻擊減半 ${Math.ceil(P.weak)}` : P.slow > 0 ? '眼花變慢' : '';
+    if (this._bad !== bad) { this._bad = bad; $('debuff').textContent = bad; $('debuff').hidden = !bad; }
+    set('hp-p', P.hp); set('hp-b', B.hp, B.max);
     const C = GAME.boss.player;
     for (const e of document.querySelectorAll('#moves button')) {
       const k = e.dataset.move;
@@ -102,8 +106,8 @@ export class UI {
     }
   }
   fightResult(r, practice) {
-    $('fr-title').textContent = r.won ? '練習獲勝！' : '被奧客擊敗了';
-    $('fr-text').textContent = r.won ? `用了 ${Math.round(r.seconds)} 秒，剩下 ${Math.ceil(r.hp)} HP` : practice ? '看他蓄力就翻滾，泰山壓頂和衝撞之後是反擊機會。' : '分數和工資都保留。可以再戰，或是先下班領評比獎金。';
+    $('fr-title').textContent = r.won ? '練習獲勝！' : `被${this.def.name}擊敗了`;
+    $('fr-text').textContent = r.won ? `用了 ${Math.round(r.seconds)} 秒，剩下 ${Math.ceil(r.hp)} HP` : practice ? this.def.tip : this.def.tip + '分數和工資都保留，可以再戰，或是先下班領評比獎金。';
     $('btn-rematch').textContent = '再戰一次'; $('btn-giveup').textContent = practice ? '回到開始畫面' : '認輸下班';
     $('fight-result').hidden = false; $('btn-rematch').focus({ preventScroll: true });
   }
@@ -218,7 +222,7 @@ export class UI {
     $('v-title').textContent = t.name; $('v-note').textContent = t.note;
     const m = Math.floor(st.seconds / 60), s = Math.floor(st.seconds % 60);
     const rows = [['成功上餐', `${st.serves} 次${st.helped ? `（幫手 ${st.helped}）` : ''}`], ['Perfect', st.perfect + ' 次'], ['最高連擊', st.maxCombo], ['好客人小費', st.tips + ' 次'], ['翻倒火鍋', `${st.spills} 次（制裁奧客 ${st.nastySpills}）`], ['等太久變奧客', st.turned + ' 桌'], ['下班時間', `${m} 分 ${String(s).padStart(2, '0')} 秒`], ['本局工資', st.wage + ' 元'], [`評比 ${grade.name} 獎金`, grade.bonus + ' 元']];
-    if (grade.boss) rows.push(['打敗超級奧客', grade.boss + ' 元']);
+    if (grade.boss) rows.push([`打敗${st.boss.name}`, grade.boss + ' 元']);
     $('v-grade').textContent = grade.name; $('v-grade').dataset.g = grade.name;
     $('v-rows').replaceChildren(...rows.map(([a, b]) => { const r = document.createElement('div'), k = document.createElement('dt'), d = document.createElement('dd'); k.textContent = a; d.textContent = b; r.append(k, d); return r; }));
     $('v-score').textContent = st.score;

@@ -39,9 +39,9 @@
 
 <section id="fight" hidden>
   <header>
-    <div class="hp"><b>店員</b><div class="meter"><i id="hp-p"></i></div><span id="hp-p-n">100</span><div class="meter rage"><i id="rage"></i></div></div>
+    <div class="hp"><b>店員</b><div class="meter"><i id="hp-p"></i></div><span id="hp-p-n">100</span><div class="meter rage"><i id="rage"></i></div><em id="debuff" hidden></em></div>
     <em id="fight-mode"></em>
-    <div class="hp right"><b>超級奧客</b><div class="meter"><i id="hp-b"></i></div><span id="hp-b-n">100</span></div>
+    <div class="hp right"><b id="boss-name">超級奧客</b><div class="meter"><i id="hp-b"></i></div><span id="hp-b-n">100</span></div>
   </header>
   <div id="hits" hidden><b id="hits-n"></b>HIT</div>
   <button id="btn-ult"><b>全店火鍋齊發</b><kbd>Q</kbd></button>
@@ -147,6 +147,11 @@
 <section id="titles" hidden>
   <div class="tl-head"><h2>收藏</h2><div id="col-tabs"><button data-tab="titles">稱號</button><button data-tab="regulars">熟客</button></div><p id="titles-count"></p><button id="titles-back" class="alt">返回</button></div>
   <div id="titles-list"></div>
+</section>
+
+<section id="bosses" hidden>
+  <div class="tl-head"><h2>挑戰奧客</h2><p>練習賽，沒有獎金</p><button id="bosses-back" class="alt">返回</button></div>
+  <div id="bosses-list"></div>
 </section>
 
 <section id="talents" hidden>

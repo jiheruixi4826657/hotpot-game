@@ -1,7 +1,7 @@
 import { Game } from './game/Game.js';
 import { UI } from './ui/UI.js';
 import { TalentTree } from './ui/TalentTree.js';
-import { Shop, Titles } from './ui/Panels.js';
+import { BossPicker, Shop, Titles } from './ui/Panels.js';
 import { store } from './core/storage.js';
 import { IS_TOUCH } from './core/Input.js';
 import { GAME } from './config/game.js';
@@ -54,11 +54,12 @@ async function boot() {
   $('titles-back').onclick = back;
   for (const b of document.querySelectorAll('#modes button')) b.onclick = () => { game.progress.setMode(b.dataset.mode); ui.wallet(game.progress); };
   $('btn-ult').addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); game.fightKey('ult'); });
-  $('btn-practice').onclick = () => game.practice();
+  $('btn-practice').onclick = openPanel('bosses', new BossPicker(game, id => game.practice(id)));
+  $('bosses-back').onclick = back;
   $('btn-rematch').onclick = () => game.rematch();
   $('btn-giveup').onclick = () => game.leaveFight();
   for (const e of document.querySelectorAll('#moves button')) e.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); game.fightKey(e.dataset.move); });
-  addEventListener('keydown', e => { if (e.code === 'Escape') for (const [id, btn] of [['pause', inMenu() ? 'btn-resume' : ''], ['talents', 'tt-back'], ['shop', 'shop-back'], ['titles', 'titles-back']]) if (btn && !$(id).hidden) { $(btn).click(); break; } });
+  addEventListener('keydown', e => { if (e.code === 'Escape') for (const [id, btn] of [['pause', inMenu() ? 'btn-resume' : ''], ['talents', 'tt-back'], ['shop', 'shop-back'], ['titles', 'titles-back'], ['bosses', 'bosses-back']]) if (btn && !$(id).hidden) { $(btn).click(); break; } });
 
   // 設定：暫停時與開始畫面共用同一個面板
   const inMenu = () => game.state === 'menu';

@@ -11,7 +11,7 @@ import { buildRestaurant, TABLES } from '../world/Restaurant.js';
 import { buildIcons } from '../world/icons.js';
 import { Player } from '../characters/Player.js';
 import { Character } from '../characters/Character.js';
-import { LOOKS } from '../characters/looks.js';
+import { LOOKS, buildMouths } from '../characters/looks.js';
 import { lookGeometry } from '../characters/Customer.js';
 import { TableSlot } from './TableSlot.js';
 import { ServeSlider } from './ServeSlider.js';
@@ -267,39 +267,60 @@ export class Game {
   }
 
   // ───────── 超級奧客 ─────────
-  startBoss(practice = false) {
+  startBoss(practice = false, id = null) {
     this.session = null; this.events = []; this.active = null; this.serveQueued = 0; this.slow = 1;
     this.events2.reset(); this.hazards.reset(); this.hazards.count = 0; this.helpers.hide();
     this.player.stop(); this.player.play('move'); this.player.refill(); this.player.potScale = 1;
     this.ui.clearWorld(); this.ui.slider(false); this.ui.prompt(null);
-    this.progress.metBoss = true; this.progress.save();
+    id = practice ? id || 'king' : this.progress.drawBoss();
     this.state = 'fight';
     this.saveShift();
     this.input.releaseTouch();
-    this.boss.begin(practice);
+    this.boss.begin(practice, id);
     this.ui.show('fight');
   }
 
   /** 從開始畫面直接練習（沒有獎金） */
-  practice() {
+  practice(id = 'king') {
     this.onShift = false;
     this.audio.unlock();
     this.resetWorld();
     this.input.lockFailed = false; this.input.takeLook(0); this.input.lock();
-    this.startBoss(true);
+    this.startBoss(true, id);
+  }
+
+  /** 魔王大頭照：畫到小張離屏畫布，選單用 */
+  portrait(def) {
+    const S = 192, R = this.renderer, scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 1, 0.1, 10);
+    const m = new THREE.Mesh(lookGeometry(LOOKS[def.look]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }));
+    const mouth = new THREE.Mesh(buildMouths().teeth, m.material), sun = new THREE.DirectionalLight('#fff3e0', 2.6);
+    sun.position.set(1.5, 3, 3); mouth.position.set(0, 1.272, 0.222);
+    scene.add(new THREE.HemisphereLight('#ffffff', '#c9a98a', 1.9), sun, m, mouth);
+    cam.position.set(0.55, 1.55, 2.5); cam.lookAt(0, 1.33, 0);
+    const rt = new THREE.WebGLRenderTarget(S, S, { samples: 4 }), buf = new Uint8Array(S * S * 4), a = R.getClearAlpha();
+    R.setRenderTarget(rt); R.setClearAlpha(0); R.clear(); R.render(scene, cam); R.readRenderTargetPixels(rt, 0, 0, S, S, buf); R.setRenderTarget(null); R.setClearAlpha(a);
+    rt.dispose(); m.material.dispose();
+    const c = document.createElement('canvas'); c.width = c.height = S;
+    const x = c.getContext('2d'), img = x.createImageData(S, S), lin = v => Math.round(255 * Math.pow(v / 255, 1 / 2.2));
+    for (let i = 0; i < buf.length; i += 4) { // 上下翻轉，並由線性色轉成螢幕色
+      const p = i / 4, o = ((S - 1 - Math.floor(p / S)) * S + (p % S)) * 4;
+      img.data[o] = lin(buf[i]); img.data[o + 1] = lin(buf[i + 1]); img.data[o + 2] = lin(buf[i + 2]); img.data[o + 3] = buf[i + 3];
+    }
+    x.putImageData(img, 0, 0);
+    return c;
   }
 
   fightKey(name) { if (this.state === 'fight') this.boss.action(name); }
 
   fightDone(r) {
     this.stats.boss = r;
-    if (!this.boss.practice) this.claim({ boss: r });
+    if (!this.boss.practice) { if (r.won) { this.progress.wins[r.id]++; this.progress.save(); } this.claim({ boss: r }); }
     if (r.won && !this.boss.practice) { this.boss.cleanup(); this.win(); return; }
     this.input.unlock();
     this.ui.fightResult(r, this.boss.practice);
     this.state = 'fightover';
   }
-  rematch() { const p = this.boss.practice; this.boss.cleanup(); this.input.lockFailed = false; this.input.takeLook(0); this.input.lock(); this.startBoss(p); }
+  rematch() { const p = this.boss.practice, id = this.boss.id; this.boss.cleanup(); this.input.lockFailed = false; this.input.takeLook(0); this.input.lock(); this.startBoss(p, id); }
   leaveFight() { const p = this.boss.practice; this.boss.cleanup(); if (p) this.quitToMenu(); else this.win(); }
 
   pause() {
@@ -328,7 +349,7 @@ export class Game {
 
   win() {
     this.state = 'victory';
-    this.onShift = false; this.progress.clearShift(); // 已下班，這一局結清
+    this.onShift = false; this.progress.clearShift(); this.progress.closeBoss(); // 已下班，這一局結清
     this.session = null;
     this.events = [];
     this.active = null;

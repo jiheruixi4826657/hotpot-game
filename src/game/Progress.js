@@ -1,6 +1,7 @@
 import { BASE_MODS, ECONOMY, LINKS, NODES } from '../config/talents.js';
 import { DECOR, HELPERS, SKINS, TITLES } from '../config/extras.js';
 import { GAME } from '../config/game.js';
+import { BOSSES } from '../config/bosses.js';
 import { REGULAR, REGULARS } from '../config/regulars.js';
 import { store } from '../core/storage.js';
 
@@ -23,6 +24,13 @@ export class Progress {
     this.title = this.titles.has(d.title) ? d.title : null;
     this.days = Number.isFinite(d.days) ? d.days : 0;
     this.metBoss = !!d.metBoss;
+    this.seen = new Set(list(d.seen).filter(id => BOSSES[id])); // 遇過的魔王
+    this.wins = {};                                             // 各魔王的擊敗次數
+    for (const id in BOSSES) this.wins[id] = Number.isFinite(d.wins?.[id]) ? d.wins[id] : 0;
+    if (this.metBoss) this.seen.add('king');                    // 舊存檔只遇過第一位
+    if (this.titles.has('boss') && !d.wins) this.wins.king = 1;
+    this.lastBoss = BOSSES[d.lastBoss] ? d.lastBoss : null;
+    this.nextBoss = BOSSES[d.nextBoss] ? d.nextBoss : null;
     this.mode = GAME.modes[d.mode] ? d.mode : 'normal';
     this.helpers = new Set(list(d.helpers).filter(id => HELPERS.some(h => h.id === id)));   // 已雇用
     this.resting = new Set(list(d.resting).filter(id => this.helpers.has(id)));             // 今天休息
@@ -33,7 +41,7 @@ export class Progress {
     this.refresh();
   }
   save() {
-    store.set('progress', JSON.stringify({ v: 2, money: this.money, owned: [...this.owned], skins: [...this.skins], wear: this.wear, titles: [...this.titles], title: this.title, days: this.days, metBoss: this.metBoss, mode: this.mode, helpers: [...this.helpers], resting: [...this.resting], bond: this.bond, told: this.told }));
+    store.set('progress', JSON.stringify({ v: 2, money: this.money, owned: [...this.owned], skins: [...this.skins], wear: this.wear, titles: [...this.titles], title: this.title, days: this.days, metBoss: this.metBoss, wins: this.wins, seen: [...this.seen], lastBoss: this.lastBoss, nextBoss: this.nextBoss, mode: this.mode, helpers: [...this.helpers], resting: [...this.resting], bond: this.bond, told: this.told }));
   }
 
   // ── 上班中途存檔 ──
@@ -89,6 +97,19 @@ export class Progress {
 
   get modeRule() { return GAME.modes[this.mode]; }
   setMode(m) { this.mode = m; this.save(); }
+
+  // ── 魔王輪替 ──
+  /** 這次輪到誰：沒遇過的依序登場，都遇過後隨機且不連續同一位。決定後存檔，重開也不會換人 */
+  drawBoss() {
+    if (!this.nextBoss) {
+      const ids = Object.keys(BOSSES), pool = ids.filter(id => id !== this.lastBoss);
+      this.nextBoss = ids.find(id => !this.seen.has(id)) || pool[Math.floor(Math.random() * pool.length)];
+    }
+    this.seen.add(this.nextBoss); this.metBoss = true; this.save();
+    return this.nextBoss;
+  }
+  /** 這一局結束，下次換人 */
+  closeBoss() { if (this.nextBoss) { this.lastBoss = this.nextBoss; this.nextBoss = null; this.save(); } }
 
   // ── 稱號 ──
   /** 檢查並領取新稱號，回傳這次新解鎖的清單 */

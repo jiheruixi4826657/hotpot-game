@@ -159,6 +159,13 @@ export function playerLook(parts = []) {
 export const LOOKS = {
   player: { skin: S1, shirt: '#ffc531', pants: '#5a3a34', hair: '#4a2a20', style: 'spiky', apron: '#22356b', accent: '#22356b', blush: '#ff9c86', shoes: '#e8402f', extras: ['apron', 'headband'] },
   boss: { skin: RED, shirt: '#6a2c9c', pants: '#221c2c', hair: '#f0b429', browColor: '#5a2a0a', style: 'slick', brow: 0.028, belly: 1.42, longSleeve: true, glove: '#ffc531', accent: '#ffc531', shoes: '#2a1714', extras: ['cape', 'chain', 'dots', 'crown', 'stache'], nose: '#e8664c' },
+  influencer: { skin: RED, shirt: '#2bc4c9', pants: '#3a2350', hair: '#7a4bd6', browColor: '#4a2a8c', style: 'bob', brow: 0.022, belly: 1.02, longSleeve: true, glove: '#ffffff', accent: '#ffc531', shoes: '#ffffff', extras: ['shades', 'scarf', 'dots'], nose: '#e8664c' },
+  haggler: { skin: RED, shirt: '#4f9a4a', pants: '#3d4a5c', hair: '#c9c3bb', browColor: '#8b8580', style: 'bald', brow: 0.026, belly: 1.38, accent: '#fff3e0', shoes: '#3f6fb5', extras: ['stripes', 'stache', 'glasses'], nose: '#e8664c' },
+  parent: { skin: RED, shirt: '#f08a3c', pants: '#3b3560', hair: '#6b2346', style: 'curly', brow: 0.024, belly: 1.2, longSleeve: true, accent: '#ffe08a', shoes: '#c21f3a', extras: ['dots', 'scarf'], nose: '#e8664c' },
+  kids: [
+    { skin: S1, shirt: '#ffc531', pants: '#3f6fb5', hair: '#4a2a20', style: 'spiky', accent: '#e8402f', blush: '#ff8f7e', extras: ['stripes'] },
+    { skin: S1, shirt: '#e0568c', pants: '#5b3f8a', hair: '#2b1d1a', style: 'bun', accent: '#ffc531', blush: '#ff8f7e', extras: ['dots'] },
+  ],
   chef: { skin: S2, shirt: '#ffffff', pants: '#34405c', hair: '#2b2020', style: 'short', longSleeve: true, belly: 1.15, accent: '#e23b2e', extras: ['chef', 'stache', 'scarf'] },
   helpers: {
     runner: { skin: S1, shirt: '#59b2ea', pants: '#3a3f55', hair: '#2b1d1a', style: 'spiky', apron: '#22356b', accent: '#22356b', band: '#59b2ea', blush: '#ff9c86', extras: ['apron', 'headband'] },

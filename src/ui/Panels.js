@@ -1,4 +1,5 @@
 import { DECOR, HELPERS, SKINS, TITLES } from '../config/extras.js';
+import { BOSSES } from '../config/bosses.js';
 import { REGULAR, REGULARS } from '../config/regulars.js';
 
 const $ = id => document.getElementById(id);
@@ -77,6 +78,21 @@ export class Titles {
       b.append(make('b', '', got || !t.secret ? t.name : '？？？'), make('span', '', got || !t.secret ? t.hint : '隱藏稱號'), make('small', '', on ? '配戴中' : got ? '點選配戴' : `獎金 ${t.reward} 元`));
       b.disabled = !got;
       b.onclick = () => { p.title = t.id; p.save(); this.render(); };
+      return b;
+    }));
+  }
+}
+
+/** 挑戰奧客：選一位魔王練習 */
+export class BossPicker {
+  constructor(game, onPick) { this.g = game; this.onPick = onPick; this.pics = {}; }
+  open() {
+    const p = this.g.progress;
+    $('bosses-list').replaceChildren(...Object.entries(BOSSES).map(([id, d]) => {
+      const b = make('button'), n = p.wins[id], box = make('div');
+      b.dataset.boss = id; b.style.setProperty('--c', d.color);
+      box.append(make('b', '', d.name), make('small', '', `${d.style}・${n ? `打敗 ${n} 次` : p.seen.has(id) ? '尚未打敗' : '還沒遇過'}`), make('span', '', d.tip));
+      b.append(this.pics[id] ??= this.g.portrait(d), box); b.onclick = () => this.onPick(id);
       return b;
     }));
   }
