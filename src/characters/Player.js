@@ -20,15 +20,22 @@ export class Player {
 
     this.trayRig = new THREE.Group();
     this.trayRig.add(buildTray(assets));
-    this.pot = new Hotpot(assets);
-    this.pot.group.position.y = 0.03;
-    this.trayRig.add(this.pot.group);
+    this.vessels = {}; this.assets = assets;
+    this.setVessel('pot');
     this.group.add(this.trayRig);
     this.tilt = { x: 0, z: 0, vx: 0, vz: 0 }; // 托盤彈簧
     this.onStep = null;
     this.onLand = null;
     this.mods = { move: 0, jump: 0, doubleJump: 0, slipResist: 0 };
     this.reset();
+  }
+
+  /** 換成火鍋或手搖杯 */
+  setVessel(kind) {
+    if (this.pot) this.pot.group.visible = false;
+    this.pot = this.vessels[kind] ??= new Hotpot(this.assets, kind);
+    this.pot.group.position.y = 0.03; this.pot.group.visible = true;
+    this.trayRig.add(this.pot.group);
   }
 
   reset() {

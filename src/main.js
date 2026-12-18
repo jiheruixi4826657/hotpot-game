@@ -3,8 +3,6 @@ import { UI } from './ui/UI.js';
 import { TalentTree } from './ui/TalentTree.js';
 import { BossPicker, Shop, Titles } from './ui/Panels.js';
 import { store } from './core/storage.js';
-import { IS_TOUCH } from './core/Input.js';
-import { GAME } from './config/game.js';
 
 const $ = id => document.getElementById(id);
 
@@ -24,12 +22,17 @@ async function boot() {
     game.audio.unlock(); game.audio.play('ui');
   }, true);
 
-  $('btn-start').onclick = () => game.start(!!game.progress.shift);
+  // 有沒做完的班直接續；否則先選分店、班別、難度
+  const plan = () => { ui.plan(game.progress); ui.show('plan'); };
+  $('btn-start').onclick = () => (game.progress.shift ? game.start(true) : plan());
+  $('plan-go').onclick = () => game.start();
+  ui.onBranch = id => { game.progress.setBranch(id); game.setBranch(id); game.resetWorld(); game.player.faceYaw = game.player.yaw = 0.12; plan(); };
+  for (const b of document.querySelectorAll('#kinds button')) b.onclick = () => { game.progress.setKind(b.dataset.kind); plan(); };
   // 放棄存檔重來：按兩下才算，避免誤觸
   let askT;
   $('btn-fresh').onclick = e => {
     const b = e.currentTarget;
-    if (b.dataset.ask) { clearTimeout(askT); game.start(); return; }
+    if (b.dataset.ask) { clearTimeout(askT); game.progress.clearShift(); ui.wallet(game.progress); plan(); return; }
     b.dataset.ask = '1'; b.textContent = '確定？';
     clearTimeout(askT); askT = setTimeout(() => { b.dataset.ask = ''; b.textContent = '重來'; }, 3000);
   };
@@ -50,16 +53,17 @@ async function boot() {
   const back = () => { ui.wallet(game.progress); ui.show('menu'); };
   $('btn-shop').onclick = openPanel('shop', shop);
   $('btn-titles').onclick = openPanel('titles', titles);
+  $('plan-back').onclick = back;
   $('shop-back').onclick = () => { shop.close(); back(); };
   $('titles-back').onclick = back;
-  for (const b of document.querySelectorAll('#modes button')) b.onclick = () => { game.progress.setMode(b.dataset.mode); ui.wallet(game.progress); };
+  for (const b of document.querySelectorAll('#modes button')) b.onclick = () => { game.progress.setMode(b.dataset.mode); plan(); };
   $('btn-ult').addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); game.fightKey('ult'); });
   $('btn-practice').onclick = openPanel('bosses', new BossPicker(game, id => game.practice(id)));
   $('bosses-back').onclick = back;
   $('btn-rematch').onclick = () => game.rematch();
   $('btn-giveup').onclick = () => game.leaveFight();
   for (const e of document.querySelectorAll('#moves button')) e.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); game.fightKey(e.dataset.move); });
-  addEventListener('keydown', e => { if (e.code === 'Escape') for (const [id, btn] of [['pause', inMenu() ? 'btn-resume' : ''], ['talents', 'tt-back'], ['shop', 'shop-back'], ['titles', 'titles-back'], ['bosses', 'bosses-back']]) if (btn && !$(id).hidden) { $(btn).click(); break; } });
+  addEventListener('keydown', e => { if (e.code === 'Escape') for (const [id, btn] of [['pause', inMenu() ? 'btn-resume' : ''], ['talents', 'tt-back'], ['shop', 'shop-back'], ['titles', 'titles-back'], ['bosses', 'bosses-back'], ['plan', 'plan-back']]) if (btn && !$(id).hidden) { $(btn).click(); break; } });
 
   // 設定：暫停時與開始畫面共用同一個面板
   const inMenu = () => game.state === 'menu';
@@ -79,7 +83,7 @@ async function boot() {
     apply(e.value);
     e.oninput = () => { apply(e.value); store.set(key, e.value); };
   };
-  bind('opt-shadow', 'shadow', IS_TOUCH ? GAME.quality.defaultTouch : GAME.quality.default, v => game.setShadow(v));
+  bind('opt-quality', 'quality', 'auto', v => game.setQuality(v));
   bind('opt-sens', 'sens', '1', v => { game.rig.sensitivity = +v; });
   bind('opt-vol', 'vol', '0.7', v => { game.audio.setVolume(+v); $('opt-vol-n').textContent = Math.round(v * 100) + '%'; });
   $('opt-vol').addEventListener('change', () => { game.audio.unlock(); game.audio.play('punch'); }); // 放開滑桿時試聽

@@ -25,7 +25,7 @@ export class RandomEvents {
   get dark() { return this.id === 'blackout'; }
 
   begin(id) {
-    const g = this.g, e = EVENTS.list[id];
+    const g = this.g, e = id === 'gas' ? g.branch.gas : EVENTS.list[id];
     if (id === 'vip') {
       const free = g.tables.filter(t => t.state === 'empty' || t.waiting);
       if (!free.length) return false;
@@ -72,7 +72,7 @@ export class RandomEvents {
       if (g.stats.level < EVENTS.minLevel) return;
       this.wait ??= rand(...EVENTS.firstDelay);
       this.wait -= dt;
-      if (this.wait <= 0 && g.state === 'playing' && g.stats.score < GAME.targetScore - 25) {
+      if (this.wait <= 0 && g.state === 'playing' && (g.stats.endless || g.stats.score < GAME.targetScore - 25)) {
         const w = {}; for (const k in EVENTS.list) if (k !== this.last) w[k] = EVENTS.list[k].weight;
         if (!this.begin(weightedPick(w))) this.wait = 2;
       }
@@ -80,7 +80,7 @@ export class RandomEvents {
     }
     this.left -= dt;
     g.ui.eventTime(Math.max(0, this.left / EVENTS.seconds));
-    if (this.id === 'gas' && Math.hypot(player.x - this.spot.position.x, player.z - this.spot.position.z) < 0.85) { g.stats.gasFixed++; g.audio.play('upgrade'); g.fx.sparkle(player, 24, 4); this.end(true, '瓦斯換好了，繼續上餐！'); return; }
-    if (this.left <= 0 && !(this.id === 'vip' && this.table?.state === 'busy')) this.end(false, { blackout: '電來了！', vip: '部落客等不到餐，離開了', gas: '瓦斯行送來新瓦斯了' }[this.id]);
+    if (this.id === 'gas' && Math.hypot(player.x - this.spot.position.x, player.z - this.spot.position.z) < 0.85) { g.stats.gasFixed++; g.audio.play('upgrade'); g.fx.sparkle(player, 24, 4); this.end(true, g.branch.gas.done); return; }
+    if (this.left <= 0 && !(this.id === 'vip' && this.table?.state === 'busy')) this.end(false, { blackout: '電來了！', vip: '部落客等不到餐，離開了', gas: g.branch.gas.late }[this.id]);
   }
 }

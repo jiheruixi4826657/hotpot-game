@@ -1,6 +1,8 @@
 import { BASE_MODS, ECONOMY, LINKS, NODES } from '../config/talents.js';
 import { DECOR, HELPERS, SKINS, TITLES } from '../config/extras.js';
 import { GAME } from '../config/game.js';
+import { BRANCHES } from '../config/branches.js';
+import { DAILY, dailyTasks, today } from '../config/daily.js';
 import { BOSSES } from '../config/bosses.js';
 import { REGULAR, REGULARS } from '../config/regulars.js';
 import { store } from '../core/storage.js';
@@ -24,6 +26,12 @@ export class Progress {
     this.title = this.titles.has(d.title) ? d.title : null;
     this.days = Number.isFinite(d.days) ? d.days : 0;
     this.metBoss = !!d.metBoss;
+    this.branch = BRANCHES[d.branch] ? d.branch : 'hotpot';
+    this.kind = d.kind === 'endless' ? 'endless' : 'normal';       // 正常班／無盡班
+    this.worked = new Set(list(d.worked).filter(id => BRANCHES[id])); // 上過班的分店
+    this.best = {};                                                   // 無盡班最佳紀錄
+    for (const id in BRANCHES) { const b = d.best?.[id]; this.best[id] = { score: Number.isFinite(b?.score) ? b.score : 0, seconds: Number.isFinite(b?.seconds) ? b.seconds : 0 }; }
+    this.day = d.day && typeof d.day.date === 'string' ? { date: d.day.date, n: { ...d.day.n }, done: list(d.day.done), all: !!d.day.all } : null;
     this.seen = new Set(list(d.seen).filter(id => BOSSES[id])); // 遇過的魔王
     this.wins = {};                                             // 各魔王的擊敗次數
     for (const id in BOSSES) this.wins[id] = Number.isFinite(d.wins?.[id]) ? d.wins[id] : 0;
@@ -41,7 +49,7 @@ export class Progress {
     this.refresh();
   }
   save() {
-    store.set('progress', JSON.stringify({ v: 2, money: this.money, owned: [...this.owned], skins: [...this.skins], wear: this.wear, titles: [...this.titles], title: this.title, days: this.days, metBoss: this.metBoss, wins: this.wins, seen: [...this.seen], lastBoss: this.lastBoss, nextBoss: this.nextBoss, mode: this.mode, helpers: [...this.helpers], resting: [...this.resting], bond: this.bond, told: this.told }));
+    store.set('progress', JSON.stringify({ v: 2, money: this.money, owned: [...this.owned], skins: [...this.skins], wear: this.wear, titles: [...this.titles], title: this.title, days: this.days, metBoss: this.metBoss, wins: this.wins, seen: [...this.seen], lastBoss: this.lastBoss, nextBoss: this.nextBoss, mode: this.mode, branch: this.branch, kind: this.kind, worked: [...this.worked], best: this.best, day: this.day, helpers: [...this.helpers], resting: [...this.resting], bond: this.bond, told: this.told }));
   }
 
   // ── 上班中途存檔 ──
@@ -49,11 +57,34 @@ export class Progress {
   get shift() {
     try {
       const d = JSON.parse(store.get('shift', 'null'));
-      return d && Number.isFinite(d.stats?.score) && GAME.modes[d.mode] ? d : null;
+      if (!d || !Number.isFinite(d.stats?.score) || !GAME.modes[d.mode]) return null;
+      if (!BRANCHES[d.branch]) d.branch = 'hotpot'; // 舊存檔
+      return d;
     } catch { return null; }
   }
-  saveShift(stats, saves) { const { boss, ...rest } = stats; store.set('shift', JSON.stringify({ mode: this.mode, saves, stats: rest })); }
+  saveShift(stats, saves) { const { boss, ...rest } = stats; store.set('shift', JSON.stringify({ mode: this.mode, branch: this.branch, saves, stats: rest })); }
   clearShift() { store.del('shift'); }
+
+  // ── 每日任務 ──
+  /** 今天的三個任務與進度；換日自動重抽 */
+  get tasks() {
+    const date = today();
+    if (this.day?.date !== date) this.day = { date, n: {}, done: [], all: false };
+    return dailyTasks(date).map(t => ({ ...t, now: Math.min(t.n, Math.floor(this.day.n[t.id] || 0)), done: this.day.done.includes(t.id) }));
+  }
+  /** 回報一件事；回傳這次剛完成的任務（獎金已入帳） */
+  track(key, n = 1) {
+    const got = [];
+    for (const t of this.tasks) {
+      if (t.key !== key || t.done) continue;
+      const D = this.day, v = D.n[t.id] = t.max ? Math.max(D.n[t.id] || 0, n) : (D.n[t.id] || 0) + n;
+      if (v >= t.n) { D.done.push(t.id); this.money += t.reward; got.push(t); }
+      this._dirty = true;
+    }
+    if (got.length && !this.day.all && this.day.done.length >= DAILY.count) { this.day.all = true; this.money += DAILY.allDone; got.all = true; }
+    if (got.length) this.save();
+    return got;
+  }
 
   // ── 造型 ──
   ownsSkin(id) { return this.skins.has(id) || skinById(id)?.cost === 0; }
@@ -96,6 +127,8 @@ export class Progress {
   }
 
   get modeRule() { return GAME.modes[this.mode]; }
+  setBranch(id) { this.branch = id; this.save(); }
+  setKind(k) { this.kind = k; this.save(); }
   setMode(m) { this.mode = m; this.save(); }
 
   // ── 魔王輪替 ──
@@ -163,6 +196,10 @@ export class Progress {
 
   /** 下班評比與獎金 */
   rate(s) {
+    if (s.endless) { // 無盡班看撐了多久
+      const E = GAME.endless, name = E.grades.find(([sec]) => s.seconds >= sec)[1];
+      return { name, bonus: Math.round(Math.floor(s.seconds / E.secondsPerCoin) * (1 + this.mods.bonus) * this.modeRule.reward) };
+    }
     const R = ECONOMY.rating, bad = s.spills - s.nastySpills;
     const score = R.start - bad * R.badSpill - s.turned * R.turned - Math.max(0, s.seconds - R.parSeconds) * R.perSecondOver + (s.serves ? (s.perfect / s.serves) * R.perfect : 0);
     const g = ECONOMY.grades.find(x => score >= x.min);

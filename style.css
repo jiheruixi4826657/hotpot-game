@@ -356,3 +356,38 @@ body:not(.playing) #unlock{top:18px;bottom:auto}
 #flash.soft{animation:soft 1.1s}@keyframes soft{0%{opacity:.8}100%{opacity:0}}
 @media(max-width:560px){#bosses-list{gap:10px}#bosses-list button{padding:9px 12px 9px 9px;gap:11px}#bosses-list canvas{width:84px;height:84px}#bosses-list b{font-size:19px}#bosses-list span,#bosses-list small{font-size:13.5px}#bosses .tl-head p{font-size:15px}}
 @media(max-height:500px){#bosses{padding-top:12px}#bosses .tl-head{margin-bottom:10px}#bosses-list{grid-template-columns:1fr 1fr;gap:10px}#bosses-list button{padding:8px 12px 8px 8px;gap:10px}#bosses-list canvas{width:72px;height:72px}#bosses-list b{font-size:17px}#bosses-list span,#bosses-list small{font-size:12.5px;line-height:1.35}#bosses .tl-head p{font-size:15px}}
+
+/* 排班表 */
+#plan h2{margin-bottom:12px}#branches,#kinds{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:11px}
+#branches button,#kinds button{padding:12px 10px 11px;border-radius:14px;background:#eadfc8;color:var(--ink);display:grid;gap:7px;justify-items:center;text-align:center}
+#branches b,#kinds b{font:900 19px/1.15 var(--show)}#branches small,#kinds small{font:13.5px/1.35 var(--text)}
+#branches .on{background:var(--c);color:#fff}#kinds .on{background:var(--egg)}
+.dots{display:flex;gap:5px}.dots i{width:32px;height:32px;background:center/contain no-repeat}
+#plan #modes{margin-bottom:0}
+/* 每日任務 */
+#tasks{margin-top:10px;padding-top:9px;border-top:3px solid var(--main)}#tasks h3{margin:0 0 6px;font:900 17px/1.2 var(--show);color:var(--main);display:flex;justify-content:space-between;align-items:baseline}#tasks small{font:13.5px/1 var(--text);color:#7a5f50}
+#tasks div{position:relative;display:flex;justify-content:space-between;gap:10px;padding:5px 11px;margin-bottom:5px;border-radius:9px;background:#eadfc8;overflow:hidden;font-size:15px;line-height:1.35}#tasks div>*{position:relative}#tasks b{font:900 14.5px/1.4 var(--show);white-space:nowrap}
+#tasks div i{position:absolute;inset:0;background:#f7cf6b;transform-origin:left}#tasks .done i{background:#a9dcb5}
+/* 手上的口味 */
+#hold{position:absolute;left:18px;top:18px;display:flex;align-items:center;gap:12px;padding:8px 22px 9px 9px;border-radius:40px;background:var(--c);color:var(--i);border:4px solid #fff;box-shadow:0 5px 0 rgba(40,20,16,.45)}
+#hold i{width:58px;height:58px;background:center/contain no-repeat}#hold div{display:grid;gap:3px}#hold small{font:14px/1 var(--text)}#hold b{font:900 27px/1.1 var(--show);white-space:nowrap}
+#hold.pop{animation:holdp .45s}@keyframes holdp{35%{transform:scale(1.28) rotate(-3deg)}}
+#prompt-order{display:flex;align-items:center;gap:9px;margin-bottom:-4px;padding:6px 15px 10px 7px;border-radius:13px 13px 0 0;background:#fff8ea;font:900 16px/1.2 var(--show);font-style:normal}
+#prompt-order b{padding:5px 12px;border-radius:9px;background:var(--c);color:var(--i);font-size:20px}#prompt-order span{all:unset;font:900 16px/1.2 var(--show);color:#1f7a3d}#prompt-order.no span{color:var(--broth)}
+#prompt-order.no~span{background:#d9cdb6;box-shadow:0 4px 0 #a8987c}
+/* 時段 */
+#clock{display:flex;align-items:center;gap:7px}.chips #clock>span{padding:0;background:none}#clock b{font:900 15px/1.5 var(--show)}#clock i{width:13px;height:13px;border-radius:50%;background:#ffd257}
+#clock[data-id=lunch],#clock[data-id=dinner]{background:#c2381c}#clock[data-id=late]{background:#2b3a7a}#clock[data-id=late] i{background:#cfd8ff;box-shadow:inset -4px 0 0 #2b3a7a}#clock[data-id=dinner] i{background:#ff9d5c}#clock.soon{animation:blink .5s infinite alternate}@keyframes blink{to{opacity:.55}}
+#period{position:absolute;left:0;right:0;top:27%;padding:14px 20px 16px;text-align:center;color:#fff;background:rgba(194,56,28,.93);display:grid;gap:5px}#period b{font:900 clamp(28px,4.4vw,46px)/1.1 var(--show)}#period span{font:17px/1.3 var(--text)}
+#period[data-id=calm]{background:rgba(23,105,95,.93)}#period[data-id=late]{background:rgba(34,45,104,.95)}#period.pop{animation:sweepin 2.6s}@keyframes sweepin{0%{transform:translateX(-100%)}10%,88%{transform:none}100%{transform:translateX(100%)}}
+/* 無盡班 */
+#lives{display:inline-flex;gap:4px;margin-left:8px;vertical-align:-2px}#lives i{width:19px;height:18px;background:#4b5a92;clip-path:path('M9.5 17C3 12 0 9 0 5.2 0 2 2.3 0 4.9 0 6.8 0 8.6 1 9.5 2.8 10.4 1 12.2 0 14.1 0 16.7 0 19 2 19 5.2 19 9 16 12 9.5 17z')}#lives .on{background:#ff5f8f}#lives.pop{animation:bump .4s}
+.touch #hold{left:12px;top:104px;padding:4px 15px 5px 5px;gap:8px;border-width:3px}.touch #hold i{width:42px;height:42px}.touch #hold small{font-size:11.5px}.touch #hold b{font-size:20px}
+.touch .chips #level{display:none}.touch #toast{top:170px}
+@media(max-width:1060px){body:not(.touch) #hold{top:112px}}
+@media(max-width:560px){#branches b,#kinds b{font-size:17px}#branches small,#kinds small{font-size:12.5px}#branches button,#kinds button{padding:9px 6px}#prompt-order{font-size:14px}#prompt-order b{font-size:17px}#prompt-order span{font-size:14px}#tasks div{font-size:14px;padding:3px 10px;margin-bottom:4px}#tasks{margin-top:7px;padding-top:7px}#plan{justify-content:flex-end}}
+@media(max-height:500px){#branches,#kinds{gap:7px;margin-bottom:6px}#branches button,#kinds button{padding:6px 8px;gap:3px}#branches b,#kinds b{font-size:15px}#branches small,#kinds small{font-size:11.5px}.dots i{width:22px;height:22px}#plan h2{margin-bottom:6px}#menu .types,#menu .slip>p.mob{display:none!important}#tasks{margin-top:4px;border-width:2px;padding-top:5px}#tasks div{font-size:13px;padding:2px 10px;margin-bottom:3px}#tasks h3{font-size:14px;margin-bottom:3px}#tasks b{font-size:12.5px}.touch #hold{top:88px}#period{top:20%;padding:8px}.touch #toast{top:92px}#prompt-order{padding:4px 12px 7px 5px}}
+@media(max-height:760px) and (min-height:501px) and (min-width:561px){#menu .rule{display:none}#menu .types{margin-bottom:7px}#menu .keys{margin-top:5px}}
+@media(max-height:500px){.touch #hold{top:64px;left:270px}#menu .slip>p.mob{display:block!important}#menu .rule{display:none}#v-note{display:none}#menu .slip>p.mob{font-size:12.5px;line-height:1.35}}
+@media(max-height:500px) and (min-width:561px){#plan{width:min(470px,60vw)}}
+@media(max-height:500px) and (min-width:561px){.touch #hold{left:auto;right:70px;top:10px;padding:3px 13px 3px 4px}.touch #hold i{width:38px;height:38px}.touch #hold b{font-size:18px}.touch #hud header{width:min(420px,calc(100vw - 232px))}#victory .stamp{display:none}#victory h2{display:none}}

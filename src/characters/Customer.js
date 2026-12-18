@@ -12,7 +12,7 @@ export function lookGeometry(look) {
 
 /** 坐在椅子上的客人。mood：wait / eat / happy / shock / sad / rage / cover */
 export class Customer {
-  constructor(scene, material, assets, x, z, yaw) {
+  constructor(scene, material, assets, x, z, yaw, vessel = 'pot') {
     this.assets = assets;
     this.char = new Character(lookGeometry(LOOKS.normal[0]), material);
     this.group = this.char.group;
@@ -20,7 +20,7 @@ export class Customer {
     this.group.rotation.y = this.yaw = yaw;
     scene.add(this.group);
     this.glb = {};
-    this.hat = soupHat(); // 被潑到後掛在頭上的湯料
+    this.hat = soupHat(vessel); // 被潑到後掛在頭上的湯料
     this.hat.visible = false;
     this.char.b.head.add(this.hat);
     this.wet = 0;

@@ -35,22 +35,22 @@ export const SKINS = {
 /** 店面裝潢：使用中的項目提供 fx 加成（欄位同天賦） */
 export const DECOR = {
   floor: { name: '地板', items: [
-    { id: 'darkwood', name: '深色木地板', cost: 0, dot: '#7a5e4e' },
+    { id: 'darkwood', name: '原裝地板', cost: 0, dot: '#7a5e4e' },
     { id: 'checker', name: '復古格子磚', cost: 80, dot: '#e9b8a0', text: '移動速度 +3%', fx: { move: 0.03 } },
     { id: 'marble', name: '金紋大理石', cost: 160, dot: '#f1ece2', text: '移動速度 +6%', fx: { move: 0.06 } },
   ] },
   wall: { name: '牆面', items: [
-    { id: 'sage', name: '鼠尾草綠', cost: 0, dot: '#bccba6' },
+    { id: 'sage', name: '原裝牆面', cost: 0, dot: '#bccba6' },
     { id: 'brick', name: '暖陽磚紅', cost: 80, dot: '#e59a78', text: '好客人機率 +2%', fx: { nice: 0.02 } },
     { id: 'night', name: '星空藍牆', cost: 160, dot: '#3f5591', text: '好客人機率 +4%', fx: { nice: 0.04 } },
   ] },
   light: { name: '燈飾', items: [
-    { id: 'down', name: '簡約嵌燈', cost: 0, dot: '#fff6d8' },
+    { id: 'down', name: '原裝嵌燈', cost: 0, dot: '#fff6d8' },
     { id: 'lantern', name: '喜氣紅燈籠', cost: 90, dot: '#ff4a33', text: '客人耐心 +1 秒', fx: { patience: 1 } },
     { id: 'crystal', name: '水晶吊燈', cost: 180, dot: '#bfe6ff', text: '客人耐心 +3 秒', fx: { patience: 3 } },
   ] },
   seat: { name: '座椅', items: [
-    { id: 'beige', name: '米色高背椅', cost: 0, dot: '#e0d0ae' },
+    { id: 'beige', name: '原裝座椅', cost: 0, dot: '#e0d0ae' },
     { id: 'velvet', name: '藏青絨布椅', cost: 90, dot: '#2f4a8c', text: '評比獎金 +10%', fx: { bonus: 0.1 } },
     { id: 'royal', name: '貴妃紅椅', cost: 180, dot: '#b3202c', text: '評比獎金 +20%', fx: { bonus: 0.2 } },
   ] },
@@ -92,6 +92,10 @@ export const TITLES = [
   { id: 'boss3', name: '不二價', hint: '打敗殺價阿伯', reward: 20, when: c => c.p.wins.haggler > 0 },
   { id: 'boss4', name: '兒童安全講師', hint: '打敗放任家長', reward: 20, when: c => c.p.wins.parent > 0 },
   { id: 'bossall', name: '奧客全制霸', hint: '四位超級奧客都打敗過', reward: 40, when: c => Object.values(c.p.wins).every(n => n > 0) },
+  { id: 'order', name: '過目不忘', hint: '一局送對口味 15 次', reward: 15, when: c => c.s.right >= 15 },
+  { id: 'two', name: '斜槓店員', hint: '兩家分店都上過班', reward: 15, when: c => c.p.worked.size >= 2 },
+  { id: 'endless', name: '鋼鐵意志', hint: '無盡班撐過 3 分鐘', reward: 20, when: c => c.endless && c.s.seconds >= 180 },
+  { id: 'endless2', name: '不用下班的人', hint: '無盡班撐過 6 分鐘', reward: 40, when: c => c.endless && c.s.seconds >= 360 },
   { id: 'nohit', name: '毫髮無傷', secret: true, hint: '滿血打敗超級奧客', reward: 30, when: c => c.boss?.won && c.boss.hp >= 100 },
   { id: 'lastpunch', name: '鼻青臉腫', secret: true, hint: '用正拳給超級奧客最後一擊', reward: 10, when: c => c.boss?.won && c.boss.last === 'punch' },
   { id: 'hopper', name: '跳跳店員', secret: true, hint: '一局跳 50 次', reward: 5, when: c => c.s.jumps >= 50 },
@@ -106,6 +110,6 @@ export const EVENTS = {
   list: {
     blackout: { name: '停電了！', text: '摸黑上餐，工資加倍', weight: 1 },
     vip: { name: '美食部落客來訪！', text: '找到星星圖示，成功上餐 +15 分、+5 元', weight: 1, points: 15, money: 5, fail: -10 },
-    gas: { name: '瓦斯沒了！', text: '跑到櫃台前的光圈換瓦斯，才能繼續上餐', weight: 1, spot: [-1.75, -6.2] },
+    gas: { name: '瓦斯沒了！', text: '跑到櫃台前的光圈換瓦斯，才能繼續上餐', weight: 1, spot: [0.55, -4.75] },
   },
 };

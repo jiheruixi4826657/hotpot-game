@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Batch, box, ball, cyl, lathe, pill, ring, place } from './geo.js';
 import { CollisionWorld } from '../core/Collision.js';
 import * as T from './signs.js';
+import { ISLANDS, furnishTea } from './TeaShop.js';
 
 /** 依照實際店面照片的格局：一側卡座、一側長排桌，中間走道，後方櫃台與自助區，前方落地玻璃。 */
 export const ROOM = { minX: -5.6, maxX: 5.6, minZ: -9.6, maxZ: 7.4, height: 3.5, cameraMaxZ: 7.05 };
@@ -16,9 +17,16 @@ export const TABLES = [
   ...ROWS.map(z => ({ kind: 'booth', x: BOOTH_X, z, seats: [1, -1].map(s => ({ x: 4.62, z: z + s * 0.9, yaw: s > 0 ? Math.PI : 0 })), hobs: [1, -1].map(s => [BOOTH_X - 0.4, z + s * 0.29]) })),
 ];
 
-const C = { wood: '#e8c895', woodD: '#c99f68', sage: '#bccba6', cream: '#ece2cc', taupe: '#a08d6e', taupeD: '#84745a', chair: '#e0d0ae', black: '#26252b', navy: '#1f2f5e', dark: '#1b1a20' };
+const HOTPOT = { wood: '#e8c895', woodD: '#c99f68', sage: '#bccba6', cream: '#ece2cc', taupe: '#a08d6e', taupeD: '#84745a', chair: '#e0d0ae', black: '#26252b', navy: '#1f2f5e', dark: '#1b1a20' };
+const TEA = { ...HOTPOT, wood: '#e3bd8a', cream: '#f6ecdd', chair: '#f2a08a', dark: '#173f3a' };
 
-export function buildRestaurant(scene, assets) {
+/**
+ * 建一間店。scene 是這間店專用的群組，stage 是真正的場景；兩間店共用外殼，家具各自不同。
+ * 回傳的介面相同，遊戲其他部分不必知道現在是哪一間。
+ */
+export function buildRestaurant(scene, assets, branch, stage) {
+  const tea = branch.vessel === 'cup', shop = branch;
+  const C = tea ? TEA : HOTPOT;
   const R = ROOM, W = R.maxX - R.minX, D = R.maxZ - R.minZ, H = R.height, cz = (R.minZ + R.maxZ) / 2;
   const col = new CollisionWorld(R);
   const matte = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.66 });
@@ -47,7 +55,7 @@ export function buildRestaurant(scene, assets) {
   // ── 地板 ──
   const ft = assets.textures.floor;
   if (ft) { ft.wrapS = ft.wrapT = THREE.RepeatWrapping; ft.repeat.set(W / 2, D / 2); }
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({ map: ft || T.floorTexture([W / 2.6, D / 2.6]), roughness: 0.5 }));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({ map: ft || (tea ? T.terrazzoTexture([W / 3.2, D / 3.2]) : T.floorTexture([W / 2.6, D / 2.6])), roughness: 0.5 }));
   floor.rotation.x = -Math.PI / 2; floor.position.z = cz; floor.receiveShadow = true;
   scene.add(floor);
   S.add(box(2, 0.02, 1.2, 0.01), '#34343a', [0, 0.012, 6.45]);   // 門口黑色地墊
@@ -56,7 +64,7 @@ export function buildRestaurant(scene, assets) {
   // ── 牆面與腰板 ──
   const WAINS = 1.16, uh = H - WAINS, uy = WAINS + uh / 2;
   const wt = assets.textures.wall;
-  const sideMap = wt || T.wallTexture(D, 9), backMap = wt || T.wallTexture(W, 6);
+  const sideMap = wt || T.wallTexture(D, 9, ...(tea ? ['#f7e7d3'] : [])), backMap = wt || T.wallTexture(W, 6, ...(tea ? ['#f7e7d3'] : []));
   const walls = [plane(D, uh, sideMap, [R.minX, uy, cz], Math.PI / 2), plane(D, uh, sideMap, [R.maxX, uy, cz], -Math.PI / 2), plane(W, uh, backMap, [0, uy, R.minZ], 0)];
   wood(D, WAINS, [R.maxX - 0.01, WAINS / 2, cz], [0, -Math.PI / 2, 0]);
   wood(D, WAINS, [R.minX + 0.01, WAINS / 2, cz], [0, Math.PI / 2, 0]);
@@ -83,15 +91,36 @@ export function buildRestaurant(scene, assets) {
   for (const x of [-2, 0, 2]) { lamp(x, -6.4); lamp(x, -8.4); }
 
   // ── 落地玻璃店面 ──
-  plane(W, H, T.storefrontTexture(), [0, H / 2, R.maxZ + 0.02], Math.PI, { basic: true });
+  const street = plane(W, H, T.storefrontTexture(tea ? '#17695f' : undefined), [0, H / 2, R.maxZ + 0.02], Math.PI, { basic: true });
   const fz = R.maxZ - 0.05;
   for (const x of [-5.55, -3.3, -1.15, 1.15, 3.3, 5.55]) N.add(box(0.11, H, 0.12, 0.01), C.black, [x, H / 2, fz]);
   for (const y of [0.06, 2.62, H - 0.05]) N.add(box(W, 0.12, 0.12, 0.01), C.black, [0, y, fz]);
   N.add(box(0.05, 0.6, 0.06, 0.02), C.black, [-0.85, 1.3, fz - 0.06]);
   N.add(box(2, 0.42, 0.34, 0.04), '#eceae4', [0, 3.02, fz - 0.18]);
   for (let i = 0; i < 5; i++) N.add(box(1.8, 0.018, 0.02, 0), '#9d9b96', [0, 2.9 + i * 0.05, fz - 0.36]);
-  plane(0.9, 0.9, T.doorLogoTexture(), [0, 1.85, fz - 0.02], Math.PI, { basic: true, transparent: true });
+  plane(0.9, 0.9, T.doorLogoTexture(shop, tea), [0, 1.85, fz - 0.02], Math.PI, { basic: true, transparent: true });
 
+  // ── 後方：門簾通道 ──
+  const dx = -0.75;
+  N.add(new THREE.PlaneGeometry(1.5, 2.3), '#3a3230', [dx, 1.15, R.minZ + 0.07]);
+  for (const s of [1, -1]) N.add(box(0.12, 2.42, 0.16, 0.01), C.wood, [dx + s * 0.8, 1.21, R.minZ + 0.08]);
+  N.add(box(1.72, 0.12, 0.18, 0.01), C.wood, [dx, 2.4, R.minZ + 0.09]).add(cyl(0.02, 0.02, 1.7, 8), C.black, [dx, 2.3, R.minZ + 0.2], [0, 0, Math.PI / 2]);
+  const noren = [0, 1].map(i => {
+    const m = plane(0.74, 1.5, T.norenTexture(i, shop, tea ? ['#1f8073', '#12514a'] : undefined), [dx - 0.38 + i * 0.76, 2.3, R.minZ + 0.2]);
+    m.geometry.translate(0, -0.75, 0); m.material.side = THREE.DoubleSide;
+    return m;
+  });
+  // 洗手間與樓梯標誌
+  S.origin = [dx + 1.75, 2.66, R.minZ + 0.06];
+  N.origin = S.origin;
+  N.add(box(1.3, 0.05, 0.04, 0), C.black, [0, -0.26, 0]);
+  for (const s of [0, 1]) { N.add(ball(0.06, 12, 8), C.black, [-0.48 + s * 0.3, 0.17, 0], [0, 0, 0], [1, 1, 0.5]); N.add(s ? box(0.12, 0.2, 0.04, 0.02) : new THREE.ConeGeometry(0.12, 0.26, 12), C.black, [-0.48 + s * 0.3, -0.02, 0], [0, 0, 0], [1, 1, s ? 1 : 0.35]); for (const q of [-0.03, 0.03]) N.add(box(0.035, 0.16, 0.04, 0), C.black, [-0.48 + s * 0.3 + q, -0.18, 0]); }
+  for (let i = 0; i < 4; i++) N.add(box(0.12, 0.1 * (i + 1), 0.04, 0), C.black, [0.12 + i * 0.12, -0.24 + 0.05 * (i + 1), 0]);
+  S.origin = N.origin = [0, 0, 0];
+
+  let tf = null;
+  if (tea) tf = furnishTea({ S, N, G, Z, U, plane, col, R: { ...R, maxY: H }, fz, scene, assets, shop });
+  else {
   // ── 右側卡座 ──
   const glassShape = () => { const s = new THREE.Shape(); s.moveTo(0, 0); s.lineTo(1.72, 0); s.lineTo(1.72, 0.42); s.lineTo(0.22, 0.42); s.quadraticCurveTo(0, 0.42, 0, 0.2); return new THREE.ExtrudeGeometry(s, { depth: 0.025, bevelEnabled: false, curveSegments: 8 }); };
   for (let i = 0; i <= ROWS.length; i++) {
@@ -184,24 +213,6 @@ export function buildRestaurant(scene, assets) {
   for (let i = 0; i < 9; i++) for (let j = 0; j < 1 + (i % 3); j++) N.add(bowlGeo(), '#ffffff', [-5.25 + i * 0.29, 1.93 + j * 0.03, -9.38]);
   col.add(-4.1, -8.2, 1.6, 1.5, 1.1);
 
-  // ── 後方：門簾通道 ──
-  const dx = -0.75;
-  N.add(new THREE.PlaneGeometry(1.5, 2.3), '#3a3230', [dx, 1.15, R.minZ + 0.07]);
-  for (const s of [1, -1]) N.add(box(0.12, 2.42, 0.16, 0.01), C.wood, [dx + s * 0.8, 1.21, R.minZ + 0.08]);
-  N.add(box(1.72, 0.12, 0.18, 0.01), C.wood, [dx, 2.4, R.minZ + 0.09]).add(cyl(0.02, 0.02, 1.7, 8), C.black, [dx, 2.3, R.minZ + 0.2], [0, 0, Math.PI / 2]);
-  const noren = [0, 1].map(i => {
-    const m = plane(0.74, 1.5, T.norenTexture(i), [dx - 0.38 + i * 0.76, 2.3, R.minZ + 0.2]);
-    m.geometry.translate(0, -0.75, 0); m.material.side = THREE.DoubleSide;
-    return m;
-  });
-  // 洗手間與樓梯標誌
-  S.origin = [dx + 1.75, 2.66, R.minZ + 0.06];
-  N.origin = S.origin;
-  N.add(box(1.3, 0.05, 0.04, 0), C.black, [0, -0.26, 0]);
-  for (const s of [0, 1]) { N.add(ball(0.06, 12, 8), C.black, [-0.48 + s * 0.3, 0.17, 0], [0, 0, 0], [1, 1, 0.5]); N.add(s ? box(0.12, 0.2, 0.04, 0.02) : new THREE.ConeGeometry(0.12, 0.26, 12), C.black, [-0.48 + s * 0.3, -0.02, 0], [0, 0, 0], [1, 1, s ? 1 : 0.35]); for (const q of [-0.03, 0.03]) N.add(box(0.035, 0.16, 0.04, 0), C.black, [-0.48 + s * 0.3 + q, -0.18, 0]); }
-  for (let i = 0; i < 4; i++) N.add(box(0.12, 0.1 * (i + 1), 0.04, 0), C.black, [0.12 + i * 0.12, -0.24 + 0.05 * (i + 1), 0]);
-  S.origin = N.origin = [0, 0, 0];
-
   // ── 後方：自助區 ──
   S.add(box(2.5, 0.86, 0.62, 0.02), C.wood, [2.2, 0.43, -9.25]).add(box(2.6, 0.05, 0.7, 0.01), C.black, [2.2, 0.89, -9.24]);
   wood(2.48, 0.82, [2.2, 0.43, -8.935]);
@@ -230,9 +241,12 @@ export function buildRestaurant(scene, assets) {
   Z.add(box(1.44, 0.015, fl - 0.06, 0), '#e8fbff', [fx, 1.04, fzc], [0, 0, tilt]);
   col.add(fx + 0.05, fzc, 0.86, fl / 2, 1.1);
 
+  }
+
   // ── 合併輸出 ──
   const solid = S.mesh(matte), shell = N.mesh(matte, { cast: false });
   const lamps = G.mesh(new THREE.MeshBasicMaterial({ vertexColors: true }), { cast: false, receive: false });
+  if (!Z.list.length) Z.add(box(0.01, 0.01, 0.01, 0), '#ffffff', [0, -5, 0]);
   const glass = Z.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.42, roughness: 0.35, depthWrite: false }), { cast: false, receive: false });
   glass.renderOrder = 3;
   const roof = [RG.mesh(lamps.material, { cast: false, receive: false }), RN.mesh(matte, { cast: false })];
@@ -255,11 +269,16 @@ export function buildRestaurant(scene, assets) {
   const decorMap = (k, make) => (cache[k] ??= make());
   let lightKind = 'down';
   const woodMap = T.woodTexture(); woodMap.wrapS = woodMap.wrapT = THREE.RepeatWrapping;
-  const woodMesh = new THREE.Mesh(mergeGeometries(woodList), new THREE.MeshStandardMaterial({ map: woodMap, roughness: 0.55 }));
-  const propMesh = new THREE.Mesh(mergeGeometries(propList), new THREE.MeshStandardMaterial({ map: T.tabletopTexture(), roughness: 0.5 }));
+  const woodMesh = new THREE.Mesh(mergeGeometries(woodList), new THREE.MeshStandardMaterial({ map: woodMap, roughness: 0.55, color: tea ? '#cfe6da' : '#ffffff' }));
+  const propMesh = !propList.length ? new THREE.Object3D() : new THREE.Mesh(mergeGeometries(propList), new THREE.MeshStandardMaterial({ map: T.tabletopTexture(), roughness: 0.5 }));
   woodMesh.receiveShadow = propMesh.receiveShadow = true;
   [...woodList, ...propList].forEach(g => g.dispose());
   for (const m of [floor, solid, shell, lamps, glass, woodMesh, propMesh]) { scene.add(m); m.matrixAutoUpdate = false; m.updateMatrix(); }
+
+  // 上班時才有、對打時收起的東西：換口味台的小櫃子、飲料店中央島
+  const solidBoxes = [...col.boxes];
+  let shiftBoxes = [];
+  if (tf) { const I = new Batch(); for (const p of tf.parts) I.add(...p); tf.isle.add(I.mesh(matte)); }
 
   // ── 燈光 ──
   const hemi = new THREE.HemisphereLight('#fffaf0', '#d9b79c', 2.0);
@@ -273,8 +292,26 @@ export function buildRestaurant(scene, assets) {
   sun.castShadow = true;
   scene.add(sun, sun.target);
 
+  const sky = { k: 1, sun: new THREE.Color('#fff0cf'), glass: new THREE.Color('#ffffff'), si: 2.1, hi: 2 }, goal = { sun: sky.sun.clone(), glass: sky.glass.clone(), si: 2.1, hi: 2 };
+  const relight = () => {
+    const k = sky.k;
+    sun.color.copy(sky.sun); sun.intensity = sky.si * (0.06 + 0.94 * k); hemi.intensity = sky.hi * (0.13 + 0.87 * k); stage.environmentIntensity = 0.32 * (0.15 + 0.85 * k);
+    lamps.material.color.setScalar(0.1 + 0.9 * k);
+    for (const b of basics) b.color.setScalar(0.22 + 0.78 * k);
+    street.material.color.copy(sky.glass).multiplyScalar(0.22 + 0.78 * k);
+  };
   return {
-    collision: col, sun, spot,
+    collision: col, sun, spot, root: scene,
+    /** 上班用的障礙；on 為 false 時（對打）清空中間場地 */
+    setShift(on, boxes = null) {
+      if (boxes) { col.boxes = [...solidBoxes]; for (const b of boxes) col.add(...b); if (tf) for (const [x, z, hx, hz] of ISLANDS) col.add(x, z, hx, hz, 0.8); shiftBoxes = col.boxes.slice(solidBoxes.length); }
+      col.boxes = on ? [...solidBoxes, ...shiftBoxes] : [...solidBoxes];
+      if (tf) tf.isle.visible = on;
+    },
+    /** 這個位置是不是被中央島擋住（水漬不會生在那裡） */
+    blocked(x, z) { return !!tf && ISLANDS.some(([a, b, hx, hz]) => Math.abs(x - a) < hx + 0.75 && Math.abs(z - b) < hz + 0.75); },
+    /** 換時段：窗外與陽光會慢慢變化；now 為 true 時立刻套用 */
+    sky(p, now) { goal.sun.set(p.sun); goal.glass.set(p.glass); goal.si = p.sunLight; goal.hi = p.skyLight; if (now) { sky.sun.copy(goal.sun); sky.glass.copy(goal.glass); sky.si = goal.si; sky.hi = goal.hi; } relight(); },
     /** 顯示或隱藏天花板 */
     roof(on) { for (const m of roof) m.visible = on; lanterns.visible = on && lightKind === 'lantern'; crystal.visible = on && lightKind === 'crystal'; },
     /** 套用裝潢；貼圖只在第一次使用時產生 */
@@ -288,11 +325,11 @@ export function buildRestaurant(scene, assets) {
       lightKind = d.light; lanterns.visible = lightKind === 'lantern'; crystal.visible = lightKind === 'crystal';
     },
     /** k：1 正常、0 全暗 */
-    light(k) {
-      sun.intensity = 2.1 * (0.06 + 0.94 * k); hemi.intensity = 2 * (0.13 + 0.87 * k); scene.environmentIntensity = 0.32 * (0.15 + 0.85 * k);
-      lamps.material.color.setScalar(0.1 + 0.9 * k); for (const b of basics) b.color.setScalar(0.22 + 0.78 * k);
+    light(k) { sky.k = k; relight(); },
+    steamPoints: tf ? tf.steam : [[1.95, 1.15, -9.2], [1.3, 1.35, -9.2], [-4.4, 1.15, -9.3]],
+    update(t, dt = 0) {
+      if (dt && Math.abs(sky.si - goal.si) + Math.abs(sky.hi - goal.hi) > 0.004) { const q = 1 - Math.exp(-dt * 0.9); sky.sun.lerp(goal.sun, q); sky.glass.lerp(goal.glass, q); sky.si += (goal.si - sky.si) * q; sky.hi += (goal.hi - sky.hi) * q; relight(); }
+      noren.forEach((m, i) => { m.rotation.x = Math.sin(t * 1.3 + i * 0.7) * 0.05; });
     },
-    steamPoints: [[1.95, 1.15, -9.2], [1.3, 1.35, -9.2], [-4.4, 1.15, -9.3]],
-    update(t) { noren.forEach((m, i) => { m.rotation.x = Math.sin(t * 1.3 + i * 0.7) * 0.05; }); },
   };
 }

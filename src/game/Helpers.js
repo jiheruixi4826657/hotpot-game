@@ -5,7 +5,7 @@ import { Character } from '../characters/Character.js';
 import { Hotpot } from '../world/Hotpot.js';
 import { angleDelta, clamp, pick } from '../core/utils.js';
 
-const HOME = { runner: [-1.9, -5.9], cleaner: [1.2, -7.2], host: [3.3, -5.2] };
+const HOME = { runner: [-2.2, -5.1], cleaner: [3.35, -6.3], host: [3.3, -5.1] };
 const SPEED = 2.6;
 
 /** 同事幫手：會在店裡實際走動的 3D 角色，各自定時工作。 */
@@ -18,10 +18,11 @@ export class Helpers {
 
   /** 第一次上班才建立模型 */
   _body(h) {
+    if (h.pot && h.vessel !== this.g.branch.vessel) { h.char.group.remove(h.pot.group); h.vessel = this.g.branch.vessel; h.pot = new Hotpot(this.assets, h.vessel); h.pot.group.position.set(0, 0.98, 0.36); h.char.group.add(h.pot.group); }
     if (h.char) return;
     h.char = new Character(buildLook(LOOKS.helpers[h.def.id]), this.g.skin);
     this.g.scene.add(h.char.group);
-    if (h.def.id === 'runner') { h.pot = new Hotpot(this.assets); h.pot.group.position.set(0, 0.98, 0.36); h.char.group.add(h.pot.group); }
+    if (h.def.id === 'runner') { h.pot = new Hotpot(this.assets, this.g.branch.vessel); h.vessel = this.g.branch.vessel; h.pot.group.position.set(0, 0.98, 0.36); h.char.group.add(h.pot.group); }
   }
 
   reset() {
@@ -55,10 +56,10 @@ export class Helpers {
     h.act = 0.9;
     if (h.def.id === 'runner') {
       const p = new THREE.Vector3(h.x, 1, h.z);
-      j.table.serveFrom(p); j.table.served();
+      j.table.serveFrom(p, j.table.order || undefined); j.table.served();
       g.stats.score++; g.stats.helped++;
       g.ui.float(new THREE.Vector3(j.table.x, 1.5, j.table.z), { text: '工讀生送餐', points: 1, kind: 'good' }, 0);
-      g.ui.score(g.stats); g.checkLevel();
+      g.showScore(); g.checkLevel();
     } else if (h.def.id === 'host') {
       j.table.soothe(10);
       g.ui.say(j.table.lead, pick(['好啦，我再等等', '有人關心真好～', '謝謝你來問']), j.table.type, 1.8);
@@ -77,7 +78,7 @@ export class Helpers {
       let to = HOME[h.def.id];
       if (h.job) { const j = h.job; to = j.table ? [j.table.x > 0 ? 3.15 : -2.65, j.table.z] : [j.water.g.position.x + 0.5, j.water.g.position.z]; }
       // 先沿走道移動，再靠到桌邊，不會穿過桌椅
-      const lane = clamp(h.x, -2.3, 2.9), dz = to[1] - h.z, dx = to[0] - h.x;
+      const lane = this.g.branchId === 'tea' ? (h.x < 0.35 ? -1.6 : 2.2) : clamp(h.x, -2.3, 2.9), dz = to[1] - h.z, dx = to[0] - h.x;
       let vx = 0, vz = 0;
       if (Math.abs(dz) > 0.12) { vz = Math.sign(dz); vx = clamp((lane - h.x) * 3, -1, 1); } else if (Math.abs(dx) > 0.12) vx = Math.sign(dx);
       const move = h.act <= 0 && (ticking || !h.job) && (vx || vz);

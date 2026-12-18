@@ -28,7 +28,7 @@ export class Hazards {
     const H = GAME.hazards;
     for (let i = 0; i < 24; i++) {
       const x = rand(...H.x), z = rand(...H.z);
-      if (Math.hypot(x - player.x, z - player.z) < 1.8) continue;
+      if (Math.hypot(x - player.x, z - player.z) < 1.8 || this.blocked?.(x, z)) continue;
       if (this.items.some(o => o.on && Math.hypot(o.g.position.x - x, o.g.position.z - z) < 1.9)) continue;
       h.g.position.set(x, 0, z); h.g.rotation.y = rand(-0.5, 0.5);
       h.on = true; h.t = 0; h.life = rand(...H.life); h.g.visible = true;

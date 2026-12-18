@@ -167,6 +167,7 @@ export const LOOKS = {
     { skin: S1, shirt: '#e0568c', pants: '#5b3f8a', hair: '#2b1d1a', style: 'bun', accent: '#ffc531', blush: '#ff8f7e', extras: ['dots'] },
   ],
   chef: { skin: S2, shirt: '#ffffff', pants: '#34405c', hair: '#2b2020', style: 'short', longSleeve: true, belly: 1.15, accent: '#e23b2e', extras: ['chef', 'stache', 'scarf'] },
+  barista: { skin: S1, shirt: '#fff3e0', pants: '#34405c', hair: '#4a2a20', style: 'bun', apron: '#17695f', accent: '#ffc531', blush: '#ff9c86', extras: ['apron', 'glasses'] },
   helpers: {
     runner: { skin: S1, shirt: '#59b2ea', pants: '#3a3f55', hair: '#2b1d1a', style: 'spiky', apron: '#22356b', accent: '#22356b', band: '#59b2ea', blush: '#ff9c86', extras: ['apron', 'headband'] },
     cleaner: { skin: S2, shirt: '#63c08a', pants: '#4a4a55', hair: '#8b8580', style: 'curly', apron: '#f4efe6', accent: '#e0568c', blush: '#ff8f7e', extras: ['apron', 'glasses'] },

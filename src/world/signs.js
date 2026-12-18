@@ -94,7 +94,7 @@ export const tileTexture = () => canvasTexture(512, 512, (g, w, h) => {
 });
 
 /** 店門外：路樹、對街矮房、馬路；下半部是霧面玻璃與藍色腰帶 */
-export const storefrontTexture = () => canvasTexture(2048, 640, (g, w, h) => {
+export const storefrontTexture = (band = NAVY) => canvasTexture(2048, 640, (g, w, h) => {
   const s = g.createLinearGradient(0, 0, 0, h); s.addColorStop(0, '#bfe6f7'); s.addColorStop(1, '#f1fbff');
   g.fillStyle = s; g.fillRect(0, 0, w, h);
   const r = rng(5);
@@ -106,22 +106,23 @@ export const storefrontTexture = () => canvasTexture(2048, 640, (g, w, h) => {
   // 停在路邊的小貨車
   g.fillStyle = '#f5f6f4'; g.fillRect(330, 270, 300, 110); g.fillRect(380, 200, 220, 80); g.fillStyle = '#5d7c8a'; g.fillRect(400, 214, 80, 58); g.fillRect(496, 214, 86, 58); circle(g, 400, 384, 36, '#2c2d30'); circle(g, 560, 384, 36, '#2c2d30');
   g.fillStyle = 'rgba(247,251,252,.86)'; g.fillRect(0, 330, w, h - 330);
-  g.fillStyle = NAVY; g.fillRect(0, 470, 800, 44); g.fillRect(1250, 470, 800, 44);
+  g.fillStyle = band; g.fillRect(0, 470, 800, 44); g.fillRect(1250, 470, 800, 44);
 });
 
 /** 玻璃門上的鍋子標誌 */
-export const doorLogoTexture = () => canvasTexture(256, 256, (g, w) => {
+export const doorLogoTexture = (shop = GAME.shop, cup = false) => canvasTexture(256, 256, (g, w) => {
   g.clearRect(0, 0, w, w); g.fillStyle = g.strokeStyle = '#3c3a3a'; g.lineWidth = 12; g.lineCap = 'round';
-  g.beginPath(); g.arc(128, 130, 70, 0, Math.PI); g.fill(); g.fillRect(36, 122, 184, 18);
-  for (const x of [96, 128, 160]) { g.beginPath(); g.moveTo(x, 104); g.bezierCurveTo(x + 22, 84, x - 22, 62, x, 36); g.stroke(); }
-  center(g, `900 34px ${DISPLAY}`, '#3c3a3a', GAME.shop.name, 128, 232);
+  if (cup) { g.beginPath(); g.moveTo(80, 70); g.lineTo(176, 70); g.lineTo(162, 196); g.lineTo(94, 196); g.closePath(); g.fill(); g.fillRect(68, 54, 120, 18); g.beginPath(); g.moveTo(134, 52); g.lineTo(152, 14); g.stroke(); g.fillStyle = '#fff'; for (const [x, y] of [[112, 176], [132, 180], [150, 174], [122, 158], [142, 158]]) { g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); } }
+  else { g.beginPath(); g.arc(128, 130, 70, 0, Math.PI); g.fill(); g.fillRect(36, 122, 184, 18); }
+  if (!cup) for (const x of [96, 128, 160]) { g.beginPath(); g.moveTo(x, 104); g.bezierCurveTo(x + 22, 84, x - 22, 62, x, 36); g.stroke(); }
+  center(g, `900 34px ${DISPLAY}`, '#3c3a3a', shop.name, 128, 232);
 });
 
 /** 藏青門簾（左右兩片） */
-export const norenTexture = side => canvasTexture(256, 512, (g, w, h) => {
-  const s = g.createLinearGradient(0, 0, 0, h); s.addColorStop(0, '#26386c'); s.addColorStop(1, '#16224a');
+export const norenTexture = (side, shop = GAME.shop, tone = ['#26386c', '#16224a']) => canvasTexture(256, 512, (g, w, h) => {
+  const s = g.createLinearGradient(0, 0, 0, h); s.addColorStop(0, tone[0]); s.addColorStop(1, tone[1]);
   g.fillStyle = s; g.fillRect(0, 0, w, h);
-  const n = GAME.shop.name, sub = GAME.shop.tagline, k = Math.ceil(n.length / 2), u = Math.ceil(sub.length / 2);
+  const n = shop.name, sub = shop.tagline, k = Math.ceil(n.length / 2), u = Math.ceil(sub.length / 2);
   const t = side ? n.slice(k) : n.slice(0, k), b = side ? sub.slice(u) : sub.slice(0, u);
   center(g, `900 ${Math.min(170, 210 / Math.max(1, t.length))}px ${DISPLAY}`, '#f5ead2', t, w / 2, 150);
   center(g, `900 54px ${DISPLAY}`, GOLD, b, w / 2, 300);
@@ -179,4 +180,33 @@ export const tabletopTexture = () => canvasTexture(512, 384, (g, w, h) => {
   g.fillStyle = NAVY; g.fillRect(256, 0, 128, h); g.fillStyle = '#c8231b'; g.fillRect(384, 0, 128, h);
   center(g, `900 52px ${DISPLAY}`, '#ffd257', '上餐對決', 384, 60); center(g, `900 100px ${DISPLAY}`, '#fff', 'VS', 384, 190);
   center(g, `900 46px ${DISPLAY}`, '#fff', '穩', 320, 310); center(g, `900 46px ${DISPLAY}`, '#fff', '翻', 448, 310);
+});
+
+// ── 飲料店 ──
+/** 水磨石地板 */
+export const terrazzoTexture = repeat => canvasTexture(1024, 1024, (g, w) => {
+  g.fillStyle = '#efe6d8'; g.fillRect(0, 0, w, w);
+  const r = rng(63), c = ['#e58f74', '#6fb3a2', '#d9b25f', '#b9a994', '#ffffff', '#8a7a6e'];
+  for (let i = 0; i < 620; i++) { const s = 5 + r() * 17; g.save(); g.translate(r() * w, r() * w); g.rotate(r() * 6); g.fillStyle = c[(r() * 6) | 0]; g.globalAlpha = 0.85; g.beginPath(); g.moveTo(-s, -s * 0.4); g.lineTo(s * 0.3, -s); g.lineTo(s, s * 0.3); g.lineTo(-s * 0.3, s * 0.8); g.closePath(); g.fill(); g.restore(); }
+  g.strokeStyle = 'rgba(150,125,95,.55)'; g.lineWidth = 4; for (const a of [0, 512]) for (const b of [0, 512]) g.strokeRect(a, b, 512, 512);
+}, repeat);
+const cupArt = (g, x, y, s, c, pearl) => {
+  g.save(); g.translate(x, y); g.scale(s, s); g.strokeStyle = '#ff7f9c'; g.lineWidth = 11; g.lineCap = 'round'; g.beginPath(); g.moveTo(14, -80); g.lineTo(34, -136); g.stroke();
+  g.fillStyle = c; g.beginPath(); g.moveTo(-52, -70); g.lineTo(52, -70); g.lineTo(38, 80); g.lineTo(-38, 80); g.closePath(); g.fill(); g.fillStyle = '#fffaf0'; g.fillRect(-60, -84, 120, 16); g.fillRect(-46, -22, 92, 44);
+  g.fillStyle = '#17695f'; g.fillRect(-46, -4, 92, 9); if (pearl) { g.fillStyle = '#2b1712'; for (let i = 0; i < 11; i++) { g.beginPath(); g.arc(-27 + (i % 5) * 13.5 + ((i / 5) | 0) * 4, 70 - ((i / 5) | 0) * 13, 6, 0, 7); g.fill(); } }
+  g.restore();
+};
+/** 吧台上方的飲料單 */
+export const teaMenuTexture = shop => canvasTexture(1024, 420, (g, w, h) => {
+  g.fillStyle = '#12514a'; g.fillRect(0, 0, w, h); g.strokeStyle = '#ffd98a'; g.lineWidth = 8; g.strokeRect(16, 16, w - 32, h - 32);
+  center(g, `900 76px ${DISPLAY}`, '#ffd98a', `${shop.name}　${shop.tagline}`, w / 2, 78);
+  [['紅茶', '#b5491d'], ['珍奶', '#e0b684', 1], ['綠茶', '#b9cf5a']].forEach(([t, c, p], i) => { const x = 180 + i * 332; cupArt(g, x, 226, 0.78, c, p); center(g, `900 58px ${DISPLAY}`, '#fff8ea', t, x, 346); });
+});
+/** 飲料店掛畫 */
+export const teaPosterTexture = i => canvasTexture(480, 768, (g, w, h) => {
+  const bg = ['#ffd6c4', '#17695f', '#ffe08a', '#bfe3d8', '#f3d3a0', '#12514a'][i % 6]; g.fillStyle = bg; g.fillRect(0, 0, w, h);
+  const dark = i % 6 === 1 || i % 6 === 5, ink = dark ? '#fff8ea' : '#3b1512';
+  circle(g, w / 2, 320, 190, dark ? '#1f8073' : '#fff8ea'); cupArt(g, w / 2, 340, 1.75, ['#b5491d', '#e0b684', '#b9cf5a'][i % 3], i % 3 === 1);
+  const [t, s] = [['搖出人生', '手臂是最好的證明'], ['珍珠要Q', '人生要甜，半糖就好'], ['先喝再說', '天大的事等喝完'], ['排隊的你', '今天也很有耐心'], ['冰塊是正常', '不正常的是點單'], ['本月最佳員工', '搖了三千杯的你']][i % 6];
+  center(g, `900 66px ${DISPLAY}`, ink, t, w / 2, 610); center(g, `30px ${ROUND}`, ink, s, w / 2, 682);
 });

@@ -85,6 +85,7 @@ export class BossFight {
     g.player.trayRig.visible = true;
     g.player.group.rotation.order = this.group.rotation.order = 'YXZ';
     g.ui.fightBegin(practice, D);
+    g.world.setShift(false); g.stations.visible = false;
     g.audio.play('nastyArrive');
     g.audio.playMusic('boss', true);
     g.ui.cine(true);
@@ -100,6 +101,7 @@ export class BossFight {
     this.wave.visible = this.mark.visible = this.lane.visible = false; this.props.clear(); this.props.hide();
     g.world.roof(true); document.body.classList.remove('finish'); this._hidePots(); g.ui.hits(0);
     for (const t of g.tables) t.freeze = false;
+    g.world.setShift(true);
     p.group.rotation.set(0, p.yaw, 0);
     p.pos.y = 0;
     g.world.spot.intensity = 0;
@@ -150,8 +152,8 @@ export class BossFight {
     this._rest(); this.props.clear(); B.y = 0; B.down = 0; B.stunned = 2.15; this.mark.visible = false; this.waveT = -1; this.wave.visible = false;
     for (const s of this.stars) { s.on = false; s.m.visible = false; }
     this.ult = { t: 0, n: 0, from: g.tables.map(t => new THREE.Vector3(t.hob.x, 0.8, t.hob.z)) };
-    for (const t of g.tables) { t.pot.group.visible = true; t.pot.full = true; t.pot.group.rotation.set(0, 0, 0); t.pot.group.scale.setScalar(1.25); }
-    g.ui.card('全店火鍋齊發！', '', 1.1);
+    for (const t of g.tables) { t.pot.group.visible = true; t.pot.full = true; t.pot.setFlavor(t.flavors[g.tables.indexOf(t) % t.flavors.length]); t.pot.group.rotation.set(0, 0, 0); t.pot.group.scale.setScalar(1.25); }
+    g.ui.card(g.branch.ult + '！', '', 1.1);
     g.audio.play('fightStart'); g.audio.play('spill'); this.shake = 1;
     g.buzz(60);
     return true;
@@ -184,7 +186,7 @@ export class BossFight {
     if (this.P.weak > 0 && kind !== 'ult') dmg = Math.max(1, Math.round(dmg / 2)); // 被殺價：攻擊力剩一半
     B.hp = Math.max(0, B.hp - dmg); this.P.last = kind;
     V.set(B.x, 2.35 + B.y, B.z);
-    g.ui.float(V.clone(), { text: { soup: '潑湯', kick: '掃堂腿', punch: '正拳', ult: '' }[kind], points: -dmg, kind: kind === 'soup' || kind === 'ult' ? 'punish' : 'perfect' }, 0);
+    g.ui.float(V.clone(), { text: { soup: g.branch.vessel === 'cup' ? '潑飲料' : '潑湯', kick: '掃堂腿', punch: '正拳', ult: '' }[kind], points: -dmg, kind: kind === 'soup' || kind === 'ult' ? 'punish' : 'perfect' }, 0);
     this.shake = { soup: 0.9, kick: 0.6, punch: 0.4, ult: 1 }[kind];
     // 打擊感：停格、震動、連擊
     const R = GAME.boss.rage;

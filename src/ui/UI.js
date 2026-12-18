@@ -1,7 +1,12 @@
 import * as THREE from 'three';
 import { GAME } from '../config/game.js';
+import { BRANCHES } from '../config/branches.js';
+import { DAILY } from '../config/daily.js';
+import { iconUrl } from '../world/orderArt.js';
 
 const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const mmss = t => `${Math.floor(t / 60)} 分 ${String(Math.floor(t % 60)).padStart(2, '0')} 秒`;
 const V = new THREE.Vector3();
 const TYPE = { normal: '一般客人', nasty: '奧客', nice: '好客人' };
 const signed = n => (n > 0 ? '+' + n : String(n));
@@ -14,12 +19,12 @@ export class UI {
     this.fi = 0; this.bi = 0;
     this.promptTable = null;
     this.zones({ good: GAME.slider.goodHalf, perfect: GAME.slider.perfectHalf });
-    $('goal').textContent = GAME.targetScore;
+    $('goal').textContent = `／${GAME.targetScore} 分`;
   }
   _el(cls, parent) { const e = document.createElement('div'); e.className = cls; e.hidden = true; parent.append(e); return { e, t: 0, life: 0 }; }
 
   show(name) {
-    for (const id of ['menu', 'pause', 'victory', 'talents', 'shop', 'titles', 'bosses']) $(id).hidden = id !== name;
+    for (const id of ['menu', 'pause', 'victory', 'talents', 'shop', 'titles', 'bosses', 'plan']) $(id).hidden = id !== name;
     if (name === 'pause') { $('pause-title').textContent = '休息一下'; $('btn-resume').textContent = '回去上班'; $('btn-quit').hidden = false; }
     $('hud').hidden = !(name === 'hud' || name === 'pause');
     $('fight').hidden = name !== 'fight';
@@ -28,9 +33,10 @@ export class UI {
     $('pad').hidden = name !== 'hud' && name !== 'fight';
     document.body.classList.toggle('fighting', name === 'fight');
     $('world').hidden = name !== 'hud' && name !== 'fight';
+    if (name !== 'hud') $('period').hidden = true;
     if (name !== 'hud') $('slider').hidden = true;
     document.body.classList.toggle('playing', name === 'hud' || name === 'fight');
-    ({ menu: $('btn-start'), pause: $('btn-resume'), victory: $('btn-again'), talents: $('tt-back'), shop: $('shop-back'), titles: $('titles-back'), bosses: $('bosses-back') })[name]?.focus({ preventScroll: true });
+    ({ menu: $('btn-start'), pause: $('btn-resume'), victory: $('btn-again'), talents: $('tt-back'), shop: $('shop-back'), titles: $('titles-back'), bosses: $('bosses-back'), plan: $('plan-go') })[name]?.focus({ preventScroll: true });
     if (name === 'hud' || name === 'fight') document.activeElement?.blur();
   }
   /** 紅區寬度會隨難度與天賦改變 */
@@ -45,11 +51,62 @@ export class UI {
     $('menu-title').textContent = p.titleName;
     const last = p.shift; // 有沒做完的班就改成「繼續上班」
     $('btn-start').replaceChildren(last ? '繼續上班' : '開始上班');
-    if (last) { const s = document.createElement('small'); s.textContent = `${last.stats.score} 分・${GAME.modes[last.mode].name}`; $('btn-start').append(s); }
+    if (last) { const s = document.createElement('small'); s.textContent = `${last.stats.score} 分・${BRANCHES[last.branch].kind}${last.stats.endless ? '無盡' : ''}・${GAME.modes[last.mode].name}`; $('btn-start').append(s); }
     $('btn-fresh').hidden = !last; $('btn-fresh').textContent = '重來'; $('btn-fresh').dataset.ask = '';
-    for (const b of document.querySelectorAll('#modes button')) b.classList.toggle('on', b.dataset.mode === p.mode);
+    this.tasks(p);
     for (const id of ['btn-talents', 'btn-talents2']) $(id).classList.toggle('ready', p.canUpgrade);
   }
+  /** 每日任務清單 */
+  tasks(p) {
+    const T = p.tasks, left = DAILY.allDone;
+    const head = el('h3', '', '今日任務'); head.append(el('small', '', p.day.all ? '全部完成！' : `三個都完成再 +${left} 元`));
+    $('tasks').replaceChildren(head, ...T.map(t => { const r = el('div', t.done ? 'done' : ''), m = el('i'); m.style.transform = `scaleX(${t.done ? 1 : t.now / t.n})`; r.append(m, el('span', '', t.text), el('b', '', t.done ? '完成' : `${t.now}/${t.n}　${t.reward} 元`)); return r; }));
+  }
+  /** 完成任務的通知 */
+  task(list) { const all = list.all ? DAILY.allDone : 0; this.notice(`今日任務完成：${list.map(t => t.text).join('、')}${all ? '，全部完成' : ''}　+${list.reduce((a, t) => a + t.reward, all)} 元`); }
+
+  // ── 分店與口味 ──
+  setBranch(b) {
+    this.branch = b;
+    document.querySelector('#btn-ult b').textContent = b.ult;
+    document.querySelector('[data-move=soup] b').textContent = b.vessel === 'cup' ? '潑茶' : '潑湯';
+  }
+  /** 排班表：分店、班別、難度 */
+  plan(p) {
+    $('branches').replaceChildren(...Object.entries(BRANCHES).map(([id, b]) => {
+      const e = el('button', p.branch === id ? 'on' : ''), row = el('span', 'dots');
+      e.dataset.branch = id; e.style.setProperty('--c', b.accent);
+      for (const f of Object.values(b.flavors)) { const i = el('i'); i.style.backgroundImage = `url(${iconUrl(f)})`; row.append(i); }
+      e.append(el('b', '', `${b.name} ${b.kind}`), row, el('small', '', b.about)); e.onclick = () => this.onBranch(id);
+      return e;
+    }));
+    for (const b of document.querySelectorAll('#kinds button')) b.classList.toggle('on', b.dataset.kind === p.kind);
+    for (const b of document.querySelectorAll('#modes button')) b.classList.toggle('on', b.dataset.mode === p.mode);
+    const B = p.best[p.branch]; $('best').textContent = B.seconds ? `最佳紀錄 ${mmss(B.seconds)}` : `${GAME.endless.lives} 顆心，看你撐多久`;
+  }
+  /** 手上的口味 */
+  hold(f, b, quiet) {
+    this.held = f;
+    $('hold-i').style.backgroundImage = `url(${iconUrl(f)})`; $('hold-n').textContent = f.name + b.unit;
+    const e = $('hold'); e.style.setProperty('--c', f.color); e.style.setProperty('--i', f.ink);
+    if (!quiet) { e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); }
+  }
+  // ── 時段 ──
+  period(p) {
+    const e = $('period');
+    e.firstChild.textContent = p.name; e.lastChild.textContent = p.peak ? '客人變多、等餐更急，每桌工資 +1 元' : p.id === 'calm' ? '客人變少，喘口氣' : '奧客出沒，小心！';
+    e.dataset.id = p.id; e.hidden = false; e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop');
+    clearTimeout(this._p); this._p = setTimeout(() => { e.hidden = true; }, 2600);
+  }
+  clock(p, h, left) {
+    const t = `${Math.floor(h) % 24}:${String(Math.floor((h % 1) * 6) * 10).padStart(2, '0')}`;
+    if (this._ct !== t) { this._ct = t; $('clock-t').textContent = t; }
+    if (this._cn !== p.id) { this._cn = p.id; $('clock').dataset.id = p.id; $('clock-n').textContent = p.name; }
+    $('clock').classList.toggle('soon', left < 5);
+  }
+  /** 無盡班扣心 */
+  hurt() { const e = $('lives'); e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); }
+
   /** 從開始畫面打開設定：沿用暫停面板 */
   settings() { this.show('pause'); $('hud').hidden = true; $('pause-title').textContent = '設定'; $('btn-resume').textContent = '完成'; $('btn-quit').hidden = true; }
   touchMode() { document.body.classList.add('touch'); }
@@ -76,11 +133,15 @@ export class UI {
   event(name, text) { $('event').hidden = !name; if (name) { $('event-name').textContent = name; $('event-text').textContent = text; this.eventTime(1); } }
   eventTime(k) { $('event-bar').style.transform = `scaleX(${k})`; }
   /** 新稱號通知 */
-  unlocked(list) {
+  unlocked(list) { this.notice(`${list.length > 2 ? `獲得 ${list.length} 個新稱號` : `獲得稱號：${list.map(t => `「${t.name}」`).join('')}`}　+${list.reduce((a, t) => a + t.reward, 0)} 元`); }
+  /** 上方金色通知；接連發生時排隊顯示 */
+  notice(text) {
+    if (text) (this._nq ??= []).push(text);
+    if (this._u || !this._nq?.length) return;
     const e = $('unlock');
-    e.textContent = `${list.length > 2 ? `獲得 ${list.length} 個新稱號` : `獲得稱號：${list.map(t => `「${t.name}」`).join('')}`}　+${list.reduce((a, t) => a + t.reward, 0)} 元`;
+    e.textContent = this._nq.shift();
     e.hidden = false; e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop');
-    clearTimeout(this._u); this._u = setTimeout(() => { e.hidden = true; }, 4200);
+    this._u = setTimeout(() => { e.hidden = true; this._u = null; this.notice(); }, this._nq.length ? 2400 : 4000);
   }
   // ── 對打 ──
   fightBegin(practice, def) { this.def = def; $('boss-name').textContent = def.name; $('fight-result').hidden = true; $('fight-mode').textContent = practice ? '練習' : '最終對決'; }
@@ -113,9 +174,11 @@ export class UI {
   }
   hideHud() { $('hud').hidden = $('pad').hidden = $('fight').hidden = true; document.body.classList.remove('fighting'); this.prompt(null); }
 
-  score(st, instant) {
+  score(st, instant, target = GAME.targetScore, from = 0) {
     $('score').textContent = st.score;
-    const p = Math.min(1, st.score / GAME.targetScore);
+    const p = Math.min(1, Math.max(0, st.score - from) / (target - from));
+    $('goal').hidden = !!st.endless; $('lives').hidden = !st.endless;
+    if (st.endless) $('lives').replaceChildren(...Array.from({ length: GAME.endless.lives }, (_, i) => el('i', i < st.lives ? 'on' : '')));
     $('bar').style.transform = `scaleX(${p})`;
     $('meter').setAttribute('aria-valuenow', st.score);
     if (!instant) { const e = $('score'); e.classList.remove('bump'); void e.offsetWidth; e.classList.add('bump'); }
@@ -146,8 +209,12 @@ export class UI {
     this.promptTable = table;
     $('btn-serve').disabled = !table;
     e.hidden = !table;
-    const key = table && table.type + (table.regular?.id || '');
-    if (table && e.dataset.key !== key) { e.dataset.key = key; e.dataset.type = table.type; $('prompt-type').textContent = table.regular ? `熟客　${table.regular.name}` : TYPE[table.type]; }
+    const want = table?.order && this.branch.flavors[table.order], ok = want === this.held;
+    const key = table && table.type + (table.regular?.id || '') + (table.order || '') + (ok ? 1 : 0);
+    if (table && e.dataset.key !== key) { e.dataset.key = key; e.dataset.type = table.type; $('prompt-type').textContent = table.regular ? `熟客　${table.regular.name}` : TYPE[table.type];
+      const o = $('prompt-order'); o.hidden = !want;
+      if (want) { o.className = ok ? 'ok' : 'no'; o.style.setProperty('--c', want.color); o.style.setProperty('--i', want.ink); o.replaceChildren(el('b', '', want.name + this.branch.unit), el('span', '', ok ? '口味正確 +3' : `你端的是${this.held.name}，先去後方換`)); }
+    }
   }
 
   slider(on, session, punish) {
@@ -161,7 +228,7 @@ export class UI {
     e.dataset.result = '';
     e.dataset.type = t;
     $('slider-who').textContent = session.table.regular ? `熟客　${session.table.regular.name}` : TYPE[t];
-    $('slider-pts').textContent = `上餐 ${signed(S.serve + S.tip)}　翻倒 ${signed(S.spill + (t === 'nasty' ? this._punish || 0 : 0))}`;
+    $('slider-pts').textContent = `上餐 ${signed(S.serve + S.tip + (session.table.order && this.branch.flavors[session.table.order] === this.held ? 3 : 0))}　翻倒 ${signed(S.spill + (t === 'nasty' ? this._punish || 0 : 0))}`;
     $('slider-msg').textContent = document.body.classList.contains('touch') ? '方塊進紅區時，點一下畫面！' : '方塊進紅區時，按左鍵！';
   }
   sliderPos(p) { $('block').style.left = p * 100 + '%'; }
@@ -212,16 +279,17 @@ export class UI {
       b.who.headPosition(P2); P2.y += 0.62;
       b.e.hidden = !this._pin(b.e, P2, cam, `scale(${Math.min(1, b.t * 7).toFixed(2)})`);
     }
-    if (this.promptTable) { P2.set(this.promptTable.x, 2.45, this.promptTable.z); this._pin($('prompt'), P2, cam, '', 58); }
+    if (this.promptTable) { P2.set(this.promptTable.x, 2.45, this.promptTable.z); this._pin($('prompt'), P2, cam, '', (this.promptTable.order ? 96 : 58) + (innerWidth < 560 ? 34 : 0)); }
   }
 
-  fps(v) { $('fps').textContent = Math.round(v) + ' FPS'; }
+  fps(v, tier) { $('fps').textContent = `${Math.round(v)} FPS・${{ high: '高', medium: '中', low: '低', save: '省電' }[tier]}`; }
 
   victory(st, grade) {
     const t = st.title;
     $('v-title').textContent = t.name; $('v-note').textContent = t.note;
-    const m = Math.floor(st.seconds / 60), s = Math.floor(st.seconds % 60);
-    const rows = [['成功上餐', `${st.serves} 次${st.helped ? `（幫手 ${st.helped}）` : ''}`], ['Perfect', st.perfect + ' 次'], ['最高連擊', st.maxCombo], ['好客人小費', st.tips + ' 次'], ['翻倒火鍋', `${st.spills} 次（制裁奧客 ${st.nastySpills}）`], ['等太久變奧客', st.turned + ' 桌'], ['下班時間', `${m} 分 ${String(s).padStart(2, '0')} 秒`], ['本局工資', st.wage + ' 元'], [`評比 ${grade.name} 獎金`, grade.bonus + ' 元']];
+    const rows = [['成功上餐', `${st.serves} 次${st.helped ? `（幫手 ${st.helped}）` : ''}`], ['送對口味', `${st.right} 次（送錯 ${st.wrong}）`], ['Perfect', st.perfect + ' 次'], ['最高連擊', st.maxCombo], ['好客人小費', st.tips + ' 次'], [this.branch.spills, `${st.spills} 次（制裁奧客 ${st.nastySpills}）`], ['等太久變奧客', st.turned + ' 桌'], [st.endless ? '撐過時間' : '下班時間', mmss(st.seconds)], ['本局工資', st.wage + ' 元'], [`評比 ${grade.name} 獎金`, grade.bonus + ' 元']];
+    if (st.endless) rows.push(['最佳紀錄', mmss(grade.best) + (grade.record ? '（新紀錄！）' : '')]);
+    $('v-head').textContent = st.endless ? '無盡班結帳單' : '下班結帳單';
     if (grade.boss) rows.push([`打敗${st.boss.name}`, grade.boss + ' 元']);
     $('v-grade').textContent = grade.name; $('v-grade').dataset.g = grade.name;
     $('v-rows').replaceChildren(...rows.map(([a, b]) => { const r = document.createElement('div'), k = document.createElement('dt'), d = document.createElement('dd'); k.textContent = a; d.textContent = b; r.append(k, d); return r; }));

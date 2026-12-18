@@ -35,12 +35,27 @@ export const GAME = {
    * respawn 來客間隔倍率、hazards 地上水漬數量
    */
   levels: [
-    { at: 0, name: '開店暖身', sweep: 1, zone: 1, patienceLoss: 0, respawn: 1, hazards: 0 },
-    { at: 40, name: '午餐人潮', sweep: 0.93, zone: 0.95, patienceLoss: 2, respawn: 0.9, hazards: 1 },
-    { at: 80, name: '下午不停歇', sweep: 0.86, zone: 0.9, patienceLoss: 4, respawn: 0.8, hazards: 2 },
-    { at: 120, name: '晚餐尖峰', sweep: 0.79, zone: 0.84, patienceLoss: 7, respawn: 0.7, hazards: 3 },
-    { at: 160, name: '打烊前地獄', sweep: 0.72, zone: 0.78, patienceLoss: 10, respawn: 0.6, hazards: 5 },
+    { at: 0, name: '暖身', sweep: 1, zone: 1, patienceLoss: 0, respawn: 1, hazards: 0 },
+    { at: 40, name: '有點忙', sweep: 0.93, zone: 0.95, patienceLoss: 2, respawn: 0.9, hazards: 1 },
+    { at: 80, name: '手忙腳亂', sweep: 0.86, zone: 0.9, patienceLoss: 4, respawn: 0.8, hazards: 2 },
+    { at: 120, name: '火力全開', sweep: 0.79, zone: 0.84, patienceLoss: 7, respawn: 0.7, hazards: 3 },
+    { at: 160, name: '人間煉獄', sweep: 0.72, zone: 0.78, patienceLoss: 10, respawn: 0.6, hazards: 5 },
   ],
+
+  /**
+   * 營業時段：依上班秒數輪流，走完一輪回到中午。
+   * respawn 來客間隔、eat 用餐時間、sweep 滑軌時間（越大越慢）的倍率；pay 上餐加發工資；nasty 奧客機率增減。
+   * sun 陽光色、glass 窗外色調、sunLight／skyLight 亮度；clock 是時鐘顯示的起訖時間
+   */
+  periods: [
+    { id: 'lunch', name: '午餐尖峰', peak: true, seconds: 60, clock: [11.5, 13.5], respawn: 0.6, eat: 0.75, sweep: 1, pay: 1, nasty: 0, sun: '#fff0cf', glass: '#ffffff', sunLight: 2.1, skyLight: 2 },
+    { id: 'calm', name: '下午離峰', seconds: 40, clock: [13.5, 17], respawn: 1.6, eat: 1.25, sweep: 1.12, pay: 0, nasty: -0.05, sun: '#ffdf9e', glass: '#ffe6b8', sunLight: 2.1, skyLight: 1.9 },
+    { id: 'dinner', name: '晚餐尖峰', peak: true, seconds: 60, clock: [17, 20.5], respawn: 0.55, eat: 0.75, sweep: 1, pay: 1, nasty: 0.03, sun: '#ff9d5c', glass: '#e8835a', sunLight: 1.5, skyLight: 1.7 },
+    { id: 'late', name: '宵夜時段', seconds: 45, clock: [20.5, 24], respawn: 1.1, eat: 1, sweep: 1.05, pay: 0, nasty: 0.1, sun: '#8fa6ff', glass: '#27336b', sunLight: 0.55, skyLight: 1.28 },
+  ],
+
+  /** 無盡班：沒有分數上限。每有一桌變成奧客、或手滑潑到無辜客人就少一顆心；healEvery 每升幾級補一顆心；step 是正常階段用完後每升一級的分數 */
+  endless: { lives: 5, healEvery: 2, step: 50, grades: [[300, 'S'], [210, 'A'], [140, 'B'], [80, 'C'], [0, 'D']], secondsPerCoin: 12 },
 
   /**
    * 超級奧客對打。player 的 seconds 是動作時間、hit 是命中時機、cd 是冷卻秒數；
@@ -123,13 +138,19 @@ export const GAME = {
   particles: { drops: 340, steam: 130, coins: 28, puddles: 8 },
 
   quality: {
+    /** 畫質分級：ratio 解析度上限、shadow 陰影、every 每幾格更新一次陰影、fx 粒子量、cap 每秒張數上限 */
+    tiers: [
+      { id: 'high', ratio: 2, shadow: 'medium', every: 1, fx: 1, cap: 60 },
+      { id: 'medium', ratio: 1.3, shadow: 'low', every: 1, fx: 0.8, cap: 60 },
+      { id: 'low', ratio: 1, shadow: 'low', every: 3, fx: 0.5, cap: 60 },
+      { id: 'save', ratio: 0.8, shadow: 'off', every: 1, fx: 0.35, cap: 30 },
+    ],
     default: 'medium',
     shadow: { off: 0, low: 1024, medium: 2048, high: 4096 },
     defaultTouch: 'low',    // 手機預設的陰影品質
     maxPixelRatio: 2,
     maxPixelRatioTouch: 1.6,
-    minPixelRatio: 0.7,
-    adaptive: true,         // FPS 偏低時自動降低解析度
+    adaptive: true,         // 「自動」畫質：FPS 偏低時自動降級，穩定後再試著升回來
   },
 
   /** 勝利稱號：由上到下，第一個符合的就是結果。 s = 統計資料 */

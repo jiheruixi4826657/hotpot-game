@@ -4,14 +4,13 @@ import { Batch, cyl, ring } from '../world/geo.js';
 import { clamp, pick, rand } from '../core/utils.js';
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
-const SOUP = ['#ee6a1e', '#ff8a35', '#dd4a16', '#ffc06a', '#f7792a'];
-const FOOD = ['#a85a32', '#ffce3a', '#5fae3f', '#ffffff', '#ff8a5c'];
 const PARTY = ['#ffc531', '#ff5a3c', '#3fc1a5', '#ff8fb1', '#ffffff', '#5aa9f0'];
 
 /** 所有特效都使用固定大小的物件池，數量上限在 game.js 的 particles。 */
 export class Effects {
   constructor(scene) {
     const N = GAME.particles;
+    this.quality = 1; // 粒子量倍率，由畫質分級決定
     // 湯汁、食材、彩帶
     this.drops = [];
     this.dropMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshStandardMaterial({ roughness: 0.3 }), N.drops);
@@ -63,6 +62,12 @@ export class Effects {
     scene.add(this.ring);
   }
 
+  /** 潑出去的顏色跟著手上的口味 */
+  setLiquid(f, food) {
+    this.soup = f.liquid; this.food = food;
+    this.puddleColors = f.puddle;
+  }
+
   reset() {
     this.drops.length = this.coins.length = 0;
     this.dropMesh.count = this.coinMesh.count = 0;
@@ -71,18 +76,18 @@ export class Effects {
   }
 
   drop(x, y, z, vx, vy, vz, size, color, life, g = 9.5) {
-    if (this.drops.length >= GAME.particles.drops) return;
+    if (this.drops.length >= GAME.particles.drops || (this.quality < 1 && Math.random() > this.quality)) return;
     this.drops.push({ x, y, z, vx, vy, vz, s: size, c: color, life, max: life, g, stuck: false });
   }
 
   splash(pos, power = 1) {
     for (let i = 0; i < 70 * power; i++) {
       const a = Math.random() * 6.283, v = rand(0.6, 3.6) * power;
-      this.drop(pos.x, pos.y, pos.z, Math.cos(a) * v, rand(1.4, 5) * power, Math.sin(a) * v, rand(0.014, 0.042), pick(SOUP), rand(1, 1.9));
+      this.drop(pos.x, pos.y, pos.z, Math.cos(a) * v, rand(1.4, 5) * power, Math.sin(a) * v, rand(0.014, 0.042), pick(this.soup), rand(1, 1.9));
     }
     for (let i = 0; i < 16 * power; i++) {
       const a = Math.random() * 6.283, v = rand(0.5, 2.6);
-      this.drop(pos.x, pos.y + 0.1, pos.z, Math.cos(a) * v, rand(2, 5.4), Math.sin(a) * v, rand(0.028, 0.048), pick(FOOD), rand(1.6, 2.6));
+      this.drop(pos.x, pos.y + 0.1, pos.z, Math.cos(a) * v, rand(2, 5.4), Math.sin(a) * v, rand(0.028, 0.048), pick(this.food), rand(1.6, 2.6));
     }
     for (let i = 0; i < 12; i++) this.puff(pos.x + rand(-0.3, 0.3), pos.y, pos.z + rand(-0.3, 0.3), 0.6, 0.6);
   }
@@ -94,12 +99,12 @@ export class Effects {
       const T = time * rand(0.92, 1.1), f = i % 6 === 5;
       const x = from.x + rand(-0.09, 0.09), y = from.y + rand(-0.05, 0.1), z = from.z + rand(-0.09, 0.09);
       const dx = to.x + rand(-0.17, 0.17) - x, dy = to.y + rand(-0.2, 0.14) - y, dz = to.z + rand(-0.17, 0.17) - z;
-      this.drops.push({ x, y, z, vx: dx / T, vy: dy / T + 0.5 * g * T, vz: dz / T, s: f ? rand(0.034, 0.05) : rand(0.035, 0.078), c: pick(f ? FOOD : SOUP), life: T, max: 0.12, g, stuck: false });
+      this.drops.push({ x, y, z, vx: dx / T, vy: dy / T + 0.5 * g * T, vz: dz / T, s: f ? rand(0.034, 0.05) : rand(0.035, 0.078), c: pick(f ? this.food : this.soup), life: T, max: 0.12, g, stuck: false });
     }
     this.puff(from.x, from.y, from.z, 0.5, 0.45);
   }
 
-  dribble(pos, vel) { this.drop(pos.x + rand(-0.2, 0.2), pos.y + 0.2, pos.z + rand(-0.2, 0.2), vel.x * 0.5 + rand(-0.4, 0.4), rand(0.8, 1.6), vel.z * 0.5 + rand(-0.4, 0.4), rand(0.012, 0.024), pick(SOUP), 0.7); }
+  dribble(pos, vel) { this.drop(pos.x + rand(-0.2, 0.2), pos.y + 0.2, pos.z + rand(-0.2, 0.2), vel.x * 0.5 + rand(-0.4, 0.4), rand(0.8, 1.6), vel.z * 0.5 + rand(-0.4, 0.4), rand(0.012, 0.024), pick(this.soup), 0.7); }
 
   sparkle(pos, n = 18, up = 3) {
     for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, v = rand(0.5, 1.8); this.drop(pos.x, pos.y + 0.25, pos.z, Math.cos(a) * v, rand(1, up), Math.sin(a) * v, rand(0.015, 0.032), pick(['#ffe27a', '#ffffff', '#ffc531']), rand(0.5, 0.95), 5); }
@@ -123,6 +128,7 @@ export class Effects {
   }
 
   puff(x, y, z, size = 0.35, alpha = 0.34, up = 0.5) {
+    if (this.quality < 1 && Math.random() > this.quality) return;
     const s = this.steam, i = s.next;
     s.next = (i + 1) % s.life.length;
     s.pos.set([x, y, z], i * 3);
@@ -133,6 +139,7 @@ export class Effects {
 
   puddle(x, z) {
     const p = this.puddles[this.puddleNext++ % this.puddles.length];
+    p.mats.forEach((m, i) => m.color.set(this.puddleColors[i]));
     p.t = 0; p.grp.visible = true; p.grp.position.x = x; p.grp.position.z = z; p.grp.rotation.y = Math.random() * 6;
   }
 

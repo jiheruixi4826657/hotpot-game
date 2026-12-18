@@ -3,7 +3,8 @@ import { GAME } from '../config/game.js';
 import { Customer } from '../characters/Customer.js';
 import { Hotpot } from '../world/Hotpot.js';
 import { TABLE_TOP } from '../world/Restaurant.js';
-import { backOut, clamp, lerp, rand, smooth, weightedPick } from '../core/utils.js';
+import { orderSprite, orderTexture } from '../world/orderArt.js';
+import { backOut, clamp, lerp, pick, rand, smooth, weightedPick } from '../core/utils.js';
 
 const V = new THREE.Vector3(), UP = new THREE.Vector3(), Q = new THREE.Quaternion(), FLIP = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI);
 
@@ -25,14 +26,15 @@ function buildRing() {
  * 客人、鍋子、圖示都重複使用，不會在遊戲中新建。
  */
 export class TableSlot {
-  constructor(scene, material, assets, iconGeos, layout) {
+  constructor(scene, material, assets, iconGeos, layout, branch) {
+    this.branch = branch; this.flavors = Object.keys(branch.flavors); this.order = null;
     const { x, z } = layout;
     this.x = x; this.z = z;
     this.layout = layout;
     this.hob = new THREE.Vector3(x, TABLE_TOP + 0.01, z); // 鍋子落點：主要客人面前的電磁爐
     this.center = new THREE.Vector3(x, TABLE_TOP, z);
-    this.seats = layout.seats.map(s => new Customer(scene, material, assets, s.x, s.z, s.yaw));
-    this.pot = new Hotpot(assets);
+    this.seats = layout.seats.map(s => new Customer(scene, material, assets, s.x, s.z, s.yaw, branch.vessel));
+    this.pot = new Hotpot(assets, branch.vessel);
     this.pot.group.visible = false;
     scene.add(this.pot.group);
     this.iconGeos = iconGeos;
@@ -41,6 +43,8 @@ export class TableSlot {
     scene.add(this.icon);
     this.ring = buildRing();
     scene.add(this.ring.group);
+    this.tag = orderSprite(); // 要哪個口味
+    scene.add(this.tag);
     this.waited = 0;
     this.flight = null;
     this.state = 'empty';
@@ -57,7 +61,7 @@ export class TableSlot {
   clear() {
     this.seats.forEach(c => c.leave());
     this.pot.group.visible = false;
-    this.icon.visible = this.ring.group.visible = false;
+    this.icon.visible = this.ring.group.visible = this.tag.visible = false; this.order = null;
     this.waited = 0; this.vip = false; this.regular = null;
     this.flight = null; this.state = 'empty'; this.timer = 0;
   }
@@ -68,6 +72,7 @@ export class TableSlot {
     type ??= this.regular?.type ?? weightedPick(this.rules.weights);
     this.limit = this.rules.patience; // 入座時決定耐心，途中升級不影響已坐下的客人
     this.type = type;
+    this.order = type === 'nasty' ? null : pick(this.flavors); // 奧客不用管口味，潑就對了
     this.warned = false;
     this.leadIndex = Math.random() < 0.5 ? 0 : 1;
     const [hx, hz] = this.layout.hobs[this.leadIndex];
@@ -87,7 +92,7 @@ export class TableSlot {
   turnInto(type) {
     const n = this.guests.length;
     this.regular = null;
-    this.type = type;
+    this.type = type; if (type === 'nasty') this.order = null;
     this.limit = this.rules.patience;
     this.waited = 0; this.warned = false;
     this.lead.sit(type);
@@ -107,14 +112,15 @@ export class TableSlot {
   mood(m) { this.guests.forEach(c => c.setMood(m)); }
 
   /** 鍋子從托盤飛向桌面 */
-  serveFrom(pos) { this.flight = { kind: 'serve', t: 0, from: pos.clone(), dur: 0.46 }; this._launch(pos); }
+  serveFrom(pos, flavor = this.rules.held) { this.pot.setFlavor(flavor); this.flight = { kind: 'serve', t: 0, from: pos.clone(), dur: 0.46 }; this._launch(pos); }
   /** 奧客限定：湯潑完，連鍋子也飛過去扣在頭上 */
-  throwPot(pos) { this.flight = { kind: 'head', t: 0, from: pos.clone(), dur: 0.36 }; this._launch(pos); this.pot.full = false; }
+  throwPot(pos) { this.pot.setFlavor(this.rules.held); this.flight = { kind: 'head', t: 0, from: pos.clone(), dur: 0.36 }; this._launch(pos); this.pot.full = false; }
   _launch(pos) { const g = this.pot.group; g.visible = true; g.position.copy(pos); g.rotation.set(0, 0, 0); g.scale.setScalar(1); this.pot.full = true; this.pot.slosh(0, 0); }
 
-  served() { this.state = 'eating'; this.timer = rand(...GAME.customers.eatSeconds); this.mood('happy'); this.icon.visible = false; }
+  served() { this.state = 'eating'; this.timer = rand(...GAME.customers.eatSeconds) * (this.rules.eat || 1); this.mood('happy'); this.icon.visible = false; }
   spilled() {
     this.state = 'reacting'; this.timer = GAME.customers.reactSeconds; this.icon.visible = false;
+    for (const c of this.guests) c.hat.setFlavor(this.rules.held || this.flavors[0]);
     for (const c of this.guests) c.soak(!(this.type === 'nasty' && c === this.lead));
     this.mood({ normal: 'shock', nasty: 'rage', nice: 'sad' }[this.type]);
   }
@@ -122,7 +128,7 @@ export class TableSlot {
   update(dt, time, player, camYaw, active, cam, ticking) {
     if (this.freeze) { // 對打時當觀眾
       for (const c of this.seats) c.update(dt, player);
-      this.icon.visible = this.ring.group.visible = false;
+      this.icon.visible = this.ring.group.visible = this.tag.visible = false;
       return;
     }
     this.timer += this.state === 'arriving' ? dt : -dt;
@@ -154,23 +160,38 @@ export class TableSlot {
     const left = show && ticking ? this.patience : null, urgent = left !== null && left * this.limit < GAME.patience.warnSeconds;
     for (const c of this.seats) c.urgent = urgent;
     this.ring.group.visible = left !== null;
+    this._order(show && ticking && !active, time, cam);
     if (show) {
       this.hot = lerp(this.hot, active ? 1 : 0, 1 - Math.exp(-12 * dt));
-      this.icon.position.set(this.x, 2.02 + Math.sin(time * 2.6 + this.x) * 0.05, this.z);
+      const tagged = !!this.order && !active, small = tagged ? 0.7 : 1; // 有點餐牌時，圖示縮小放在牌子下面
+      this.icon.position.set(this.x, (tagged ? 1.8 : 2.02) + Math.sin(time * 2.6 + this.x) * 0.05, this.z);
       this.icon.rotation.y = camYaw + Math.sin(time * 1.8 + this.z) * 0.3;
       const beat = this.type === 'nasty' ? 1 + Math.max(0, Math.sin(time * 9)) * 0.12 : 1;
       // 圖示太靠近鏡頭時縮小，避免擋住畫面
       const near = clamp((this.icon.position.distanceTo(cam) - 1.6) / 1.8, 0.001, 1);
-      this.icon.scale.setScalar((1 + this.hot * 0.35) * beat * near);
+      this.icon.scale.setScalar((1 + this.hot * 0.35) * beat * near * small);
       if (left !== null) {
         const r = this.ring;
         r.group.position.copy(this.icon.position); r.group.rotation.set(0, camYaw, 0);
-        r.group.scale.setScalar((1 + this.hot * 0.35) * near * (urgent ? 1 + Math.abs(Math.sin(time * 7)) * 0.16 : 1));
+        r.group.scale.setScalar((1 + this.hot * 0.35) * near * small * (urgent ? 1 + Math.abs(Math.sin(time * 7)) * 0.16 : 1));
         r.bar.geometry.setDrawRange(0, Math.ceil(left * RING_SEG) * 6);
         r.bar.material.color.set(urgent ? '#e8352a' : left < 0.6 ? '#ffb52e' : '#3fbf6f');
         if (urgent) this.icon.rotation.z = Math.sin(time * 30) * 0.12; else this.icon.rotation.z = 0;
       } else this.icon.rotation.z = 0;
     }
+  }
+
+  /** 點餐牌：永遠面向鏡頭、離得遠也看得清楚；手上的口味符合時加金框並跳動 */
+  _order(on, time, cam) {
+    const s = this.tag;
+    s.visible = on && !!this.order;
+    if (!s.visible) return;
+    const match = this.rules.held === this.order, f = this.branch.flavors[this.order];
+    const tex = orderTexture(this.order, f, this.branch.unit, match);
+    if (s.material.map !== tex) { s.material.map = tex; s.material.needsUpdate = true; }
+    const d = s.position.set(this.x, 2.02, this.z).distanceTo(cam), z = clamp(d / 6.2, 0.66, 1.7) * clamp((d - 1.2) / 1.2, 0.001, 1) * (match ? 1.12 + Math.sin(time * 6) * 0.05 : 1);
+    s.scale.set(1.12 * z, 0.455 * z, 1);
+    s.position.y = 2.06 + 0.24 * z + (match ? Math.abs(Math.sin(time * 5)) * 0.08 : 0);
   }
 
   _fly(dt) {

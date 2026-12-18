@@ -2,12 +2,16 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GAME } from '../config/game.js';
 import { DIALOGUES } from '../config/dialogues.js';
+import { BRANCHES, ORDER } from '../config/branches.js';
+import { store } from '../core/storage.js';
 import { Input, IS_TOUCH } from '../core/Input.js';
 import { CameraRig } from '../core/CameraRig.js';
 import { AssetManager } from '../core/AssetManager.js';
 import { AudioManager } from '../core/AudioManager.js';
 import { angleDelta, damp, pick, rand } from '../core/utils.js';
 import { buildRestaurant, TABLES } from '../world/Restaurant.js';
+import { TEA_TABLES } from '../world/TeaShop.js';
+import { Stations } from '../world/Stations.js';
 import { buildIcons } from '../world/icons.js';
 import { Player } from '../characters/Player.js';
 import { Character } from '../characters/Character.js';
@@ -57,7 +61,6 @@ export class Game {
     this.rules = {}; // 目前難度＋天賦換算後的數值，餐桌與滑軌共用
     this.clock = { last: 0, acc: 0, frames: 0, fps: 60 };
     this.pixelRatio = Math.min(window.devicePixelRatio || 1, IS_TOUCH ? GAME.quality.maxPixelRatioTouch : GAME.quality.maxPixelRatio);
-    this.basePixelRatio = this.pixelRatio;
     this._resize = () => this.resize();
     window.addEventListener('resize', this._resize);
     this.resize();
@@ -71,28 +74,25 @@ export class Game {
     this.scene.environmentIntensity = 0.32;
     env.dispose?.(); pm.dispose();
 
-    this.world = buildRestaurant(this.scene, this.assets);
     this.skin = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.68, side: THREE.DoubleSide });
+    this.iconMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, emissive: '#ffffff', emissiveIntensity: 0 });
+    this.icons = buildIcons();
+    this.sites = {};
+    const last = this.progress.shift; // 有沒做完的班，就直接開那家店
+    this.setBranch(last?.branch || this.progress.branch);
     this.player = new Player(this.scene, this.skin, this.world.collision, this.assets);
     this.player.onStep = run => { this.audio.play('step'); if (run > 0.5 && this.player.hasPot && Math.random() < 0.6) this.fx.dribble(this.player.pot.group.getWorldPosition(V), this.player.vel); };
-    const iconMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, emissive: '#ffffff', emissiveIntensity: 0 });
-    const icons = buildIcons();
-    this.tables = TABLES.map(layout => new TableSlot(this.scene, this.skin, this.assets, icons, layout));
     this.applyLevel();
-    for (const t of this.tables) { t.rules = this.rules; t.onArrive = s => this.greet(s); t.onTurn = s => this.turnSour(s); t.onHurry = s => this.ui.say(s.lead, pick(DIALOGUES[s.type].hurry), s.type, 2.4); t.icon.material = iconMat; t.onLeave = s => { for (const c of s.guests) for (let i = 0; i < 5; i++) this.fx.puff(c.group.position.x + rand(-0.2, 0.2), 0.5 + i * 0.2, c.group.position.z + rand(-0.2, 0.2), 0.5, 0.6, 0.3); }; }
-    this.chef = new Character(lookGeometry(LOOKS.chef), this.skin);
-    this.chef.group.position.set(-4.5, 0, -8.1);
-    this.scene.add(this.chef.group);
     this.fx = new Effects(this.scene);
     this.hazards = new Hazards(this.scene, this.skin);
     this.events2 = new RandomEvents(this);
     this.boss = new BossFight(this);
     this.helpers = new Helpers(this, this.assets);
-    for (const t of this.tables) t.pickRegular = () => this.pickRegular();
-    this.dress();
+    this.hazards.blocked = (x, z) => this.world.blocked(x, z);
     this.player.onLand = k => { this.audio.play('step'); for (let i = 0; i < 5; i++) this.fx.puff(this.player.pos.x + rand(-0.3, 0.3), 0.08, this.player.pos.z + rand(-0.3, 0.3), 0.28, 0.3, 0.15); if (k > 0.5 && this.player.hasPot) for (let i = 0; i < 4; i++) this.fx.dribble(this.player.pot.group.getWorldPosition(V), this.player.vel); };
     this.rig = new CameraRig(this.camera, this.world.collision);
-    this.setShadow(GAME.quality.default);
+    this.enterSite();
+    this.setQuality('auto');
 
     this.input.onClick = () => this.click();
     this.input.onLockLost = () => this.pause();
@@ -111,9 +111,84 @@ export class Game {
     this.renderer.setAnimationLoop(now => this.frame(now));
   }
 
+  // ───────── 分店 ─────────
+  /** 建好一間店的場景、桌位、換口味台與櫃台人員；第一次進去才建立 */
+  makeSite(id) {
+    const branch = BRANCHES[id], root = new THREE.Group();
+    this.scene.add(root);
+    const world = buildRestaurant(root, this.assets, branch, this.scene);
+    const lines = t => (branch.lines || DIALOGUES)[t];
+    const tables = (id === 'tea' ? TEA_TABLES : TABLES).map(layout => new TableSlot(root, this.skin, this.assets, this.icons, layout, branch));
+    for (const t of tables) {
+      t.rules = this.rules; t.icon.material = this.iconMat;
+      t.onArrive = s => this.greet(s); t.onTurn = s => this.turnSour(s); t.onHurry = s => this.ui.say(s.lead, pick(lines(s.type).hurry), s.type, 2.4);
+      t.onLeave = s => { for (const c of s.guests) for (let i = 0; i < 5; i++) this.fx.puff(c.group.position.x + rand(-0.2, 0.2), 0.5 + i * 0.2, c.group.position.z + rand(-0.2, 0.2), 0.5, 0.6, 0.3); };
+      t.pickRegular = () => this.pickRegular();
+    }
+    const stations = new Stations(root, this.skin, this.assets, branch);
+    stations.visible = false;
+    world.setShift(true, stations.boxes);
+    const chef = new Character(lookGeometry(id === 'tea' ? LOOKS.barista : LOOKS.chef), this.skin);
+    chef.group.position.set(-4.5, 0, -8.1); root.add(chef.group);
+    return { id, branch, root, world, tables, stations, chef, lines };
+  }
+  setBranch(id) {
+    const s = (this.sites[id] ??= this.makeSite(id)), old = this.site;
+    if (old === s) return;
+    if (old) { for (const t of old.tables) t.clear(); old.stations.visible = false; old.root.visible = old.root.matrixWorldAutoUpdate = false; }
+    s.root.visible = s.root.matrixWorldAutoUpdate = true;
+    this.site = s; this.branchId = id;
+    Object.assign(this, { branch: s.branch, world: s.world, tables: s.tables, stations: s.stations, chef: s.chef, lines: s.lines });
+    if (this.rig) this.enterSite();
+  }
+  /** 換店後，玩家、鏡頭、特效與介面都接到新的場景 */
+  enterSite() {
+    this.player.collision = this.rig.collision = this.world.collision;
+    this.player.setVessel(this.branch.vessel);
+    this.hold(Object.keys(this.branch.flavors)[0], true);
+    this.dress();
+    this.ui.setBranch(this.branch);
+    this.setPeriod(0, true);
+    if (this.tier) this.applyTier();
+  }
+  /** 換成另一種口味 */
+  hold(id, quiet) {
+    const f = this.branch.flavors[id], had = this.rules.held;
+    this.rules.held = id;
+    this.player.pot.setFlavor(id); this.fx.setLiquid(f, this.branch.food);
+    this.ui.hold(f, this.branch, quiet);
+    if (quiet || had === id) return;
+    this.player.potScale = 0; this.audio.play('upgrade'); this.buzz(25);
+    this.fx.sparkle(this.player.pos, 16, 3.4);
+  }
+  /** 營業時段；now 為 true 時光線立刻到位 */
+  setPeriod(i, now) {
+    this.period = i; const p = GAME.periods[i];
+    this.world.sky(p, now);
+    this.applyLevel();
+    if (!now && IN_GAME.has(this.state)) { this.ui.period(p); this.audio.play(p.peak ? 'levelUp' : 'click'); }
+  }
+  /** 依上班秒數算出現在是哪個時段 */
+  tickPeriod(now) {
+    const P = GAME.periods, all = P.reduce((a, p) => a + p.seconds, 0);
+    let t = this.stats.seconds % all, i = 0;
+    while (t >= P[i].seconds) t -= P[i++].seconds;
+    if (i !== this.period || now) this.setPeriod(i, now);
+    const [a, b] = P[i].clock, h = a + ((b - a) * t) / P[i].seconds;
+    this.ui.clock(P[i], h, P[i].seconds - t);
+  }
+
+  /** 回報每日任務進度 */
+  daily(key, n = 1) {
+    const got = this.progress.track(key, n);
+    if (!got.length) return;
+    this.ui.task(got); this.audio.play('upgrade');
+  }
+
   // ───────── 流程 ─────────
   toMenu() {
     this.state = 'menu';
+    this.stations.visible = false;
     this.player.faceYaw = this.player.yaw = 0.12;
     this.ui.show('menu');
     this.ui.wallet(this.progress);
@@ -146,26 +221,37 @@ export class Game {
   }
 
   /** 依本局分數與天賦算出目前規則 */
+  /** 第 n 階的難度；無盡班超過最後一階後會繼續變難 */
+  levelRule(n) {
+    const A = GAME.levels, last = A.length - 1;
+    if (n <= last) return A[n];
+    const k = n - last, L = A[last];
+    return { at: L.at + k * GAME.endless.step, name: `加班 ${k} 級`, sweep: Math.max(0.42, L.sweep * 0.95 ** k), zone: Math.max(0.5, L.zone * 0.96 ** k), patienceLoss: Math.min(19, L.patienceLoss + k), respawn: Math.max(0.3, L.respawn * 0.93 ** k), hazards: L.hazards };
+  }
+
   applyLevel() {
-    const L = GAME.levels[this.stats.level], m = this.progress.mods, D = this.progress.modeRule, S = GAME.slider, W = GAME.customers.weights;
+    const H = GAME.periods[this.period || 0];
+    const L = this.levelRule(this.stats.level), m = this.progress.mods, D = this.progress.modeRule, S = GAME.slider, W = GAME.customers.weights;
     Object.assign(this.rules, {
-      sweep: S.sweepSeconds * L.sweep * D.sweep * (1 + m.slow),
+      sweep: S.sweepSeconds * L.sweep * H.sweep * D.sweep * (1 + m.slow),
       good: S.goodHalf * L.zone * D.zone * (1 + m.zone),
       perfect: S.perfectHalf * L.zone * D.zone * (1 + m.perfect),
-      patience: GAME.patience.seconds - L.patienceLoss + D.patience + m.patience,
-      weights: { ...W, nice: W.nice + m.nice, normal: W.normal - m.nice },
-      respawn: L.respawn * D.respawn, niceCalm: m.niceCalm,
+      patience: Math.max(9, GAME.patience.seconds - L.patienceLoss + D.patience + m.patience),
+      weights: { ...W, nice: W.nice + m.nice, nasty: W.nasty + H.nasty, normal: W.normal - m.nice - H.nasty },
+      respawn: L.respawn * D.respawn * H.respawn, eat: H.eat, niceCalm: m.niceCalm,
     });
     if (this.hazards) this.hazards.count = Math.max(0, Math.min(GAME.hazards.max, L.hazards + (this.stats.level ? D.hazards : 0)));
     this.ui.level(this.stats.level + 1, (this.progress.mode === 'normal' ? '' : D.name + '・') + L.name);
   }
 
   checkLevel() {
-    const next = GAME.levels[this.stats.level + 1];
+    const n = this.stats.level + 1, next = this.stats.endless || n < GAME.levels.length ? this.levelRule(n) : null;
     if (!next || this.stats.score < next.at || this.stats.won) return;
     this.stats.level++;
     this.applyLevel();
-    this.ui.toast(`難度上升：${next.name}`, 0);
+    const heal = this.stats.endless && n % GAME.endless.healEvery === 0 && this.stats.lives < GAME.endless.lives;
+    if (heal) { this.stats.lives++; this.showScore(true); }
+    this.ui.toast(`難度上升：${next.name}${heal ? '，補 1 顆心' : ''}`, 0);
     this.audio.play('levelUp');
   }
 
@@ -175,7 +261,7 @@ export class Game {
     this.hazards.reset();
     this.events2.reset();
     if (this.boss.phase !== 'off') this.boss.cleanup();
-    this.applyLevel();
+    if (this.period) this.setPeriod(0, true); else this.applyLevel();
     this.saves = this.progress.mods.saves;
     this.serveQueued = 0;
     this.slider.cancel();
@@ -216,8 +302,15 @@ export class Game {
     const last = resume ? this.progress.shift : null;
     this.audio.unlock();
     if (last) this.progress.setMode(last.mode); else this.progress.clearShift();
+    if (last) this.setBranch(last.branch); else if (this.branchId !== this.progress.branch) this.setBranch(this.progress.branch);
+    if (this.progress.branch !== this.branchId) this.progress.setBranch(this.branchId);
     this.resetWorld(true);
+    if (!last && this.progress.kind === 'endless') { this.stats.endless = 1; this.stats.lives = GAME.endless.lives; }
+    this.hold(Object.keys(this.branch.flavors)[0], true);
     if (last) { this.stats.restore(last.stats); if (Number.isFinite(last.saves)) this.saves = last.saves; this.applyLevel(); }
+    this.tickPeriod(true);
+    this.stations.visible = true; this.world.setShift(true);
+    this.progress.worked.add(this.branchId);
     this.onShift = true; this._saved = null;
     this.rig.snap(this.player.pos, 0);
     this.state = 'entry';
@@ -228,7 +321,7 @@ export class Game {
     else this.ui.card(`第 ${this.progress.days} 天上班`, this.progress.titleName ? `「${this.progress.titleName}」報到！` : '新人報到！');
     this.ui.cine(true);
     this.ui.show('hud');
-    this.ui.score(this.stats, true);
+    this.showScore(true);
     this.ui.earned(this.stats.wage);
     this.input.lockFailed = false;
     this.input.takeLook(0);
@@ -314,7 +407,7 @@ export class Game {
 
   fightDone(r) {
     this.stats.boss = r;
-    if (!this.boss.practice) { if (r.won) { this.progress.wins[r.id]++; this.progress.save(); } this.claim({ boss: r }); }
+    if (!this.boss.practice) { if (r.won) { this.progress.wins[r.id]++; this.progress.save(); this.daily('boss'); } this.claim({ boss: r }); }
     if (r.won && !this.boss.practice) { this.boss.cleanup(); this.win(); return; }
     this.input.unlock();
     this.ui.fightResult(r, this.boss.practice);
@@ -361,14 +454,37 @@ export class Game {
     this.audio.play('victory');
     this.fx.confetti(this.player.pos, 90);
     this.confettiIn = 1.2;
-    this.hazards.reset();
+    this.hazards.reset(); this.stations.visible = false;
+    const endless = !!this.stats.endless;
     const grade = this.progress.rate(this.stats);
     const bossWon = this.stats.boss?.won;
     grade.boss = bossWon ? Math.round(GAME.boss.reward * this.progress.modeRule.reward) : 0;
     this.helpers.hide();
     this.progress.earn(grade.bonus + grade.boss);
-    const got = this.progress.claim({ s: this.stats, done: true, grade: grade.name, boss: null });
+    if (endless) {
+      const b = this.progress.best[this.branchId];
+      grade.record = this.stats.seconds > b.seconds; grade.best = Math.max(b.seconds, this.stats.seconds);
+      b.seconds = grade.best; b.score = Math.max(b.score, this.stats.score); this.progress.save();
+      this.daily('endless', this.stats.seconds);
+    } else this.daily('shift');
+    const got = this.progress.claim({ s: this.stats, done: !endless, endless, grade: grade.name, boss: null });
     this.after(0.9, () => { this.input.unlock(); this.ui.victory(this.stats, grade); this.ui.wallet(this.progress); if (got.length) this.ui.unlocked(got); });
+  }
+
+  /** 更新分數列；無盡班改顯示到下一級的進度與剩下的心 */
+  showScore(instant) {
+    const s = this.stats;
+    if (!s.endless) { this.ui.score(s, instant, GAME.targetScore, 0); return; }
+    this.ui.score(s, instant, this.levelRule(s.level + 1).at, this.levelRule(s.level).at);
+  }
+  /** 無盡班少一顆心；歸零就收工 */
+  loseLife(why) {
+    const s = this.stats;
+    if (!s.endless || s.lives <= 0) return;
+    s.lives--;
+    this.showScore(true); this.ui.hurt(); this.buzz(120);
+    if (s.lives > 0) { this.ui.toast(`${why}，剩 ${s.lives} 顆心`, 0); return; }
+    this.win();
   }
 
   after(sec, fn) { this.events.push({ t: sec, fn }); }
@@ -381,11 +497,12 @@ export class Game {
     for (const c of table.guests) for (let i = 0; i < 6; i++) this.fx.puff(c.group.position.x + rand(-0.25, 0.25), 0.7 + i * 0.17, c.group.position.z + rand(-0.25, 0.25), 0.55, 0.7, 0.3);
     table.turnInto(rule.to);
     this.stats.turn(points, rule.to === 'nasty');
-    this.ui.score(this.stats, !points);
+    this.showScore(!points);
     this.ui.toast(from === 'nice' ? '好客人等太久，變成一般客人' : '客人等太久，變成奧客！', points);
-    this.ui.say(table.lead, pick(DIALOGUES[from].turn), rule.to, 2.8);
+    this.ui.say(table.lead, pick(this.lines(from).turn), rule.to, 2.8);
     this.talkIn = Math.max(this.talkIn, 4);
     this.greet(table);
+    if (rule.to === 'nasty') this.loseLife('客人變奧客');
   }
 
   /** 奧客入座的警示音；短時間內連續出現只播一次 */
@@ -404,7 +521,7 @@ export class Game {
     if (this.state === 'entry') { if (this.entryT > 0.3) this.beginShift(); return; } // 略過入場動畫
     if (this.state === 'fight') { if (this.boss.phase === 'enter') this.boss.skip(); else this.boss.action('punch'); return; }
     if (this.state === 'playing' && this.active) {
-      if (this.events2.noGas) { this.ui.toast('沒有瓦斯！先去櫃台前換瓦斯', 0); this.audio.play('slip'); return; }
+      if (this.events2.noGas) { this.ui.toast(this.branch.gas.block, 0); this.audio.play('slip'); return; }
       if (this.player.grounded) this.beginServe(this.active);
       else this.serveQueued = 0.5; // 空中按上餐：落地後馬上執行
     }
@@ -414,7 +531,7 @@ export class Game {
     }
   }
 
-  jump() { if (this.state === 'playing' && this.player.jump()) { this.stats.jumps++; this.audio.play('jump'); } }
+  jump() { if (this.state === 'playing' && this.player.jump()) { this.stats.jumps++; this.daily('jump'); this.audio.play('jump'); } }
 
   nearestTable() {
     let best = null, bd = GAME.interact.radius;
@@ -485,11 +602,15 @@ export class Game {
     if (s.settled) return;
     s.settled = true;
     const t = s.table, miss = s.result === 'miss', type = t.type, before = this.stats.comboTier;
-    const results = this.stats.settle(type, s.result, this.progress.mods.punish);
+    const results = this.stats.settle(type, s.result, this.progress.mods.punish, this.branch.spill);
+    const held = this.rules.held, right = !miss && t.order === held;
+    if (right) { this.stats.right++; this.stats.score += ORDER.bonus; results.push({ text: `${this.branch.flavors[held].name}送對了！`, points: ORDER.bonus, kind: 'tip' }); }
+    else if (!miss && t.order) { this.stats.wrong++; results.push({ text: `他要的是${this.branch.flavors[t.order].name}，沒有加分`, points: 0, kind: 'bad', plain: true }); }
     const extra = this.events2.onServe(t, miss, this.stats);
     if (extra?.points) { this.stats.score = Math.max(0, this.stats.score + extra.points); results.push({ text: extra.text, points: extra.points, kind: extra.points > 0 ? 'tip' : 'bad' }); }
     if (t.regular) this.bond(t.regular, miss ? -1 : s.result === 'perfect' ? 2 : 1);
     const M = this.progress.mods; let pay = miss ? (type === 'nasty' ? M.punishPay : 0) : this.progress.wage(type, s.result);
+    if (pay && !miss) pay += GAME.periods[this.period].pay; // 尖峰時段加發
     if (extra?.double) pay *= 2;
     if (extra?.money) pay += extra.money;
     if (pay) {
@@ -518,23 +639,43 @@ export class Game {
     V.copy(t.center); V.y += miss ? 0.9 : 0.75;
     results.forEach((r, i) => this.ui.float(V.clone().add(new THREE.Vector3(0, i * 0.02, 0)), r, i));
     this.ui.hush(t.guests);
-    this.ui.say(t.lead, pick(DIALOGUES[type][miss ? 'spill' : 'serve']), type, 2.6);
+    this.ui.say(t.lead, pick(this.lines(type)[miss ? 'spill' : 'serve']), type, 2.6);
     this.talkIn = Math.max(this.talkIn, 4);
-    this.ui.score(this.stats);
+    this.showScore();
     const tier = this.stats.comboTier;
     if (tier > before) { this.audio.play('combo', tier); this.ui.comboBurst(this.stats.combo, tier); this.fx.sparkle(this.player.pos, 16 + tier * 14, 4 + tier); if (tier === 3) this.fx.confetti(this.player.pos, 70); }
     this.checkLevel();
     this.claim(); this.buzz(miss ? 60 : 20);
+    if (miss) { if (type === 'nasty') this.daily('punish'); }
+    else {
+      this.daily('serve'); this.daily(this.branchId); this.daily('combo', this.stats.combo);
+      if (right) this.daily('order');
+      if (s.result === 'perfect') this.daily('perfect');
+      if (type === 'nice') this.daily('tip');
+      if (GAME.periods[this.period].peak) this.daily('peak');
+    }
+    if (pay) this.daily('wage', pay);
+    if (this.stats.endless) this.daily('endless', this.stats.seconds);
+    if (miss && type !== 'nasty') { this.loseLife('潑到無辜客人'); if (this.state === 'victory') return; }
     if (this.stats.won) { if (GAME.boss.enabled) this.startBoss(); else this.win(); }
   }
 
   // ───────── 每影格 ─────────
   frame(now) {
-    const raw = (now - this.clock.last) / 1000;
-    this.clock.last = now;
+    const c = this.clock;
     if (this.manual) return;
+    // 高更新率螢幕不必全速畫，選單與暫停更省：少耗電、少發燙
+    const gap = now - (this._raf || now); this._raf = now;
+    if (gap > 2 && gap < 60) c.hz = (c.hz || 16.7) * 0.95 + gap * 0.05;
+    const odd = c.hz > 9.2 && c.hz < 13.3 && this.tier.cap >= 60; // 90Hz 左右硬鎖 60 會抖，維持原生
+    const cap = this.state === 'paused' ? 5 : this.state === 'menu' || this.state === 'victory' ? 30 : this.tier.cap;
+    if ((cap < 60 || !odd) && now < (c.next || 0) - 2) return;
+    c.next = Math.max((c.next || now) + 1000 / cap, now - 1000 / cap);
+    const raw = (now - c.last) / 1000;
+    c.last = now;
     this.measure(raw);
     this.step(Math.min(raw, 0.05));
+    if (this.tier.every > 1 && (this._sf = ((this._sf || 0) + 1) % this.tier.every) === 0) this.renderer.shadowMap.needsUpdate = true;
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -547,7 +688,7 @@ export class Game {
     this.time += dt;
     const time = this.time, S = this.state, P = this.player;
     const inGame = IN_GAME.has(S);
-    if (inGame) this.stats.seconds += realDt;
+    if (inGame) { this.stats.seconds += realDt; this.tickPeriod(); }
 
     // 延遲事件；狀態在事件中可能改變（例如勝利會清空佇列）
     for (const e of [...this.events]) { e.t -= dt; if (e.t <= 0 && this.events.includes(e)) { this.events.splice(this.events.indexOf(e), 1); e.fn(); } }
@@ -565,10 +706,16 @@ export class Game {
 
     this.active = this.state === 'playing' ? this.nearestTable() : null;
     if (this.serveQueued > 0) { this.serveQueued -= dt; if (P.grounded && this.active) this.beginServe(this.active); }
+    if (this.stations.group.visible) {
+      const id = this.state === 'playing' ? this.stations.hit(P.pos) : null;
+      this._pad = id && id !== this.rules.held && (this._padId === id || !this._padId) ? (this._pad || 0) + dt : 0; this._padId = id;
+      if (this._pad > 0.2) { this._pad = 0; this.hold(id); } // 要停一下才換，跑過隔壁台子不會誤換
+      this.stations.update(dt, time, this.rules.held, this.active?.order, this.camera.position.distanceTo(V.set(0.55, 1.5, -7)));
+    }
     const focus = this.active || this.session?.table;
     for (const t of this.tables) t.update(dt, time, P.pos, this.rig.yaw, t === focus, this.camera.position, inGame);
     this.updateChef(dt, time);
-    this.world.update(time);
+    this.world.update(time, dt);
     this.emitSteam(dt);
     this.dripGuests(dt);
     if (inGame) this.fx.aura(this.stats.comboTier, P.pos, time, dt);
@@ -628,7 +775,7 @@ export class Game {
   }
 
   emitSteam(dt) {
-    this._steam = (this._steam || 0) + dt * 22;
+    this._steam = (this._steam || 0) + dt * (this.branchId === 'tea' ? 6 : 22); // 冷飲只有一點點冰霧
     while (this._steam > 1) {
       this._steam--;
       const src = this._src = ((this._src || 0) + 1) % 12;
@@ -644,8 +791,8 @@ export class Game {
       if (!c.present || c.wet <= 0 || Math.random() > dt * 16) continue;
       c.headPosition(V);
       const a = Math.random() * 6.283;
-      this.fx.drop(V.x + Math.cos(a) * 0.26, V.y + rand(0.05, 0.25), V.z + Math.sin(a) * 0.26, 0, 0, 0, rand(0.016, 0.03), Math.random() < 0.5 ? '#ee6a1e' : '#ff8a35', 0.7);
-      if (Math.random() < 0.35) this.fx.puff(V.x, V.y + 0.5, V.z, 0.35, 0.4);
+      this.fx.drop(V.x + Math.cos(a) * 0.26, V.y + rand(0.05, 0.25), V.z + Math.sin(a) * 0.26, 0, 0, 0, rand(0.016, 0.03), pick(this.fx.soup), 0.7);
+      if (this.branchId === 'hotpot' && Math.random() < 0.35) this.fx.puff(V.x, V.y + 0.5, V.z, 0.35, 0.4);
     }
   }
 
@@ -656,7 +803,7 @@ export class Game {
     this.camera.getWorldDirection(V);
     const c = this.camera.position;
     const near = this.tables.filter(t => t.waiting && (t.x - c.x) * V.x + (t.z - c.z) * V.z > 1 && Math.hypot(t.x - this.player.pos.x, t.z - this.player.pos.z) < GAME.dialogue.maxDistance);
-    if (near.length) { const t = pick(near); this.ui.say(t.lead, pick(DIALOGUES[t.type].wait), t.type, GAME.dialogue.seconds); }
+    if (near.length) { const t = pick(near); this.ui.say(t.lead, pick(this.lines(t.type).wait), t.type, GAME.dialogue.seconds); }
   }
 
   // ───────── 畫質 ─────────
@@ -677,21 +824,46 @@ export class Game {
     if (this.fx) this.fx.steamMat.uniforms.uScale.value = (h * this.pixelRatio) / (2 * Math.tan((this.camera.fov * Math.PI) / 360));
   }
 
-  /** 統計 FPS；持續偏低時逐步降低解析度以維持流暢 */
+  /** auto／high／medium／low／save。自動時先依裝置猜一級，之後看實際 FPS 調整 */
+  setQuality(v) {
+    this.quality = v;
+    const T = GAME.quality.tiers, saved = +store.get('tier', -1);
+    this.tierIndex = v === 'auto' ? (saved >= 0 && saved < T.length ? saved : this.guessTier()) : Math.max(0, T.findIndex(t => t.id === v));
+    this._fail = {}; this._slow = this._good = 0;
+    this.applyTier();
+  }
+  guessTier() {
+    if (!this.input.touch) return 0;
+    const gl = this.renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const gpu = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '');
+    if (/Mali-(4|T)|Adreno \(TM\) [345]\d\d|PowerVR (SGX|Rogue G)/i.test(gpu)) return 3;
+    return (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 3 ? 2 : 1;
+  }
+  applyTier() {
+    const t = this.tier = GAME.quality.tiers[this.tierIndex], Q = GAME.quality;
+    this.pixelRatio = Math.min(window.devicePixelRatio || 1, t.ratio, this.input.touch ? Q.maxPixelRatioTouch : Q.maxPixelRatio);
+    this.setShadow(t.shadow);
+    this.renderer.shadowMap.autoUpdate = t.every === 1; this.renderer.shadowMap.needsUpdate = true;
+    this.fx.quality = t.fx;
+    this.resize();
+  }
+
+  /** 統計 FPS；自動畫質下連續偏慢就降一級，穩定一陣子再試著升回去 */
   measure(raw) {
     const c = this.clock;
     if (raw > 0.5) return;
     c.acc += raw; c.frames++;
     if (c.acc < 1.5) return;
     c.fps = c.frames / c.acc; c.acc = c.frames = 0;
-    this.ui.fps(c.fps);
-    if (!GAME.quality.adaptive || document.hidden) return;
-    if (c.fps < 48) {
-      c.good = 0;
-      if (this.pixelRatio > GAME.quality.minPixelRatio) { this.pixelRatio = Math.max(GAME.quality.minPixelRatio, this.pixelRatio - 0.2); c.drops = (c.drops || 0) + 1; this.resize(); }
-    } else if (c.fps > 56 && this.pixelRatio < this.basePixelRatio && (c.good = (c.good || 0) + 1) >= 3 + (c.drops || 0)) {
-      // 一時卡頓過後逐步恢復畫質；降過越多次，就等越久才再嘗試
-      c.good = 0; this.pixelRatio = Math.min(this.basePixelRatio, this.pixelRatio + 0.2); this.resize();
+    this.ui.fps(c.fps, this.tier.id);
+    if (this.quality !== 'auto' || !GAME.quality.adaptive || document.hidden || !(IN_GAME.has(this.state) || this.state === 'fight')) return;
+    const cap = this.tier.cap, last = GAME.quality.tiers.length - 1;
+    if (c.fps < cap * 0.78) {
+      this._good = 0;
+      if (++this._slow >= 2 && this.tierIndex < last) { this._fail[this.tierIndex] = (this._fail[this.tierIndex] || 0) + 1; this._slow = 0; this.tierIndex++; this.applyTier(); store.set('tier', this.tierIndex); }
+    } else {
+      this._slow = 0;
+      if (c.fps > cap * 0.93 && this.tierIndex > 0 && (this._fail[this.tierIndex - 1] || 0) < 2 && ++this._good >= 14) { this._good = 0; this.tierIndex--; this.applyTier(); store.set('tier', this.tierIndex); }
     }
   }
 
